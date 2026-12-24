@@ -1,81 +1,45 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=DQMC.escape;
-let state={centers:[],superadmin:false},accounts=[],editingVersion=null,centerContext=null,loginBusy=false;
-const centerRoute=new URLSearchParams(location.search).get('permissions')==='1'?new URLSearchParams(location.search).get('center'):null;
-const scopes={schedule:'الجدول',daily:'الجدول اليومي',teachers:'المعلمات',admins:'الإداريات',subjects:'المواد',reserve:'الاحتياط',staffMovement:'حركة الدوام',leaves:'حصر الإجازات',leaveLedger:'ملخص الإجازات'};
-function notice(text,error=false){$('notice').textContent=text;$('notice').className=error?'error':'ok'}
-async function run(fn){const bs=[...document.querySelectorAll('button')];bs.forEach(b=>b.disabled=true);try{await fn()}catch(e){if(e.message==='SESSION_CHANGED')return;notice(DQMC.message(e),true);if(String(e.message).includes('SESSION_EXPIRED')&&e.requestToken===DQMC.token()){sessionStorage.removeItem('dqmc:token');$('dashboard').hidden=true;$('accountPanel').hidden=true;$('login').hidden=false;document.body.classList.add('login-view');}}finally{bs.forEach(b=>b.disabled=false)}}
-async function load(){state=await DQMC.rpc('dqmc_centers',{p_token:DQMC.token()});$('login').hidden=true;document.body.classList.remove('login-view');$('dashboard').hidden=false;$('identity').textContent=state.username+(state.superadmin?' — المسؤول العام':'');$('addCenter').hidden=$('accounts').hidden=!state.superadmin;
- $('centers').innerHTML=state.centers.length?state.centers.map(c=>`<article class="card"><small>مركز مستقل</small><h3>${esc(c.name)}</h3><p class="muted">${esc(c.footer||'جدول الحصص وحركة الدوام والاحتياط')}</p><div class="toolbar"><button data-open="${c.id}">فتح المركز ←</button><button class="secondary" data-settings="${c.id}">الإعدادات</button>${state.superadmin?`<button class="danger" data-delete-center="${c.id}">حذف المركز الفارغ</button>`:''}</div></article>`).join(''):'<div class="panel">لا توجد مراكز مضافة أو مسموحة لهذا الحساب بعد.</div>';
- if(centerRoute){const ctx=await DQMC.rpc('dqmc_open_center',{p_token:DQMC.token(),p_center:centerRoute});centerContext=ctx.center;document.querySelector('header h1').textContent='صلاحيات المركز';document.querySelector('header p').textContent=centerContext.name;await loadAccounts();return;}
- if(state.superadmin){const u=await DQMC.rpc('dqmc_usage',{p_token:DQMC.token()});$('usage').textContent=`المراكز: ${u.centers} | الحسابات: ${u.accounts} | حجم قاعدة البيانات الحالية: ${(u.database_bytes/1024/1024).toFixed(1)} ميجابايت — هذا قياس فعلي وليس تقديرًا للسعة المتبقية.`;}}
-$('loginForm').onsubmit=e=>{e.preventDefault();if(loginBusy)return;loginBusy=true;run(async()=>{const r=await DQMC.rpc('dqmc_login',{p_user:$('username').value.trim(),p_password:$('password').value});sessionStorage.setItem('dqmc:token',r.token);$('password').value='';notice('تم الدخول باسم '+r.username);await load()}).finally(()=>{loginBusy=false})};
-$('logout').onclick=()=>run(async()=>{await DQMC.rpc('dqmc_logout',{p_token:DQMC.token()});sessionStorage.removeItem('dqmc:token');location.reload()});
-$('refresh').onclick=()=>run(load);
-function editCenter(c){$('centerId').value=c?.id||'';editingVersion=c?.version??null;$('centerName').value=c?.name||'';$('centerShort').value=c?.short_name||'';$('centerFooter').value=c?.footer||'';$('centerRetention').value=c?.retention_days||'';$('centerHeading').textContent=c?'إعدادات المركز':'إضافة مركز فارغ';$('centerDialog').showModal()}
+let state=null,selectedGov=null,accountContext=null,accounts=[],editingVersion=null,busy=false;
+const scopes={schedule:'الجدول الدراسي',daily:'الجدول اليومي',teachers:'المعلمات',admins:'الإداريات',subjects:'المواد',reserve:'الاحتياط',staffMovement:'حركة الدوام',leaves:'حصر الإجازات',leaveLedger:'ملخص الإجازات'};
+const labels={general:'الإدارة العامة',governor:'إدارة المحافظة',center:'المركز'};
+function notice(message,error=false){$('notice').textContent=message;$('notice').className=error?'error':'ok'}
+async function run(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn()}catch(e){
+ if(e.message==='SESSION_CHANGED')return;
+ let msg=DQMC.message(e);if(/dqmc_hub_|PGRST202|Could not find the function/.test(e.message))msg='يلزم تثبيت تحديث المحافظات في قاعدة بيانات المراكز أولًا. لم تتغير بياناتك.';
+ notice(msg,true);if(e.message.includes('SESSION_EXPIRED')){sessionStorage.removeItem('dqmc:token');$('dashboard').hidden=$('accountPanel').hidden=true;$('login').hidden=false;document.body.classList.add('login-view')}
+ }finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
+const rpc=(name,args={})=>DQMC.rpc(name,{p_token:DQMC.token(),...args});
+async function load(){state=await rpc('dqmc_hub_state');$('login').hidden=true;$('dashboard').hidden=false;document.body.classList.remove('login-view');$('identity').textContent=state.username+' — '+labels[state.role];render();}
+function render(){
+ const gov=state.governorates.find(g=>g.id===selectedGov);if(!gov)selectedGov=null;
+ $('addGovernorate').hidden=state.role!=='general';$('addCenter').hidden=state.role!=='governor'||!selectedGov;$('back').hidden=!selectedGov;
+ $('heading').textContent=gov?gov.name+' — المراكز':'المحافظات';
+ $('help').textContent=state.role==='general'?'منح حسابات المحافظات وتحديث بيانات دخولها.':state.role==='governor'?'إدارة حسابات المراكز وكلمات مرورها، والاطلاع على الجداول.':'اختاري المركز للدخول إلى جدول الحصص.';
+ $('governorates').hidden=!!selectedGov;$('centers').hidden=!selectedGov;
+ $('governorates').innerHTML=state.governorates.map(g=>`<article class="card"><small>محافظة</small><h3>${esc(g.name)}</h3><div class="toolbar">${state.role==='general'?`<button data-gov-accounts="${g.id}">منح صلاحية المحافظة</button><button class="secondary" data-gov-edit="${g.id}">تعديل الاسم</button>`:`<button data-gov="${g.id}">عرض المراكز ←</button>`}</div></article>`).join('')||'<p>لا توجد محافظة مرتبطة بحسابك.</p>';
+ $('centers').innerHTML=state.centers.filter(c=>c.governorate_id===selectedGov).map(c=>`<article class="card"><small>مركز</small><h3>${esc(c.name)}</h3><p class="muted">${esc(c.footer||'')}</p><div class="toolbar"><button data-open="${c.id}">${state.role==='governor'?'عرض الجدول':'فتح المركز'} ←</button>${c.can_manage?`<button class="secondary" data-center-accounts="${c.id}">الحسابات وكلمات المرور</button>`:''}${state.role==='governor'?`<button class="secondary" data-center-edit="${c.id}">بيانات المركز</button>`:''}</div></article>`).join('')||'<p>لا توجد مراكز في هذه المحافظة.</p>';
+}
+$('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await DQMC.rpc('dqmc_login',{p_user:$('username').value.trim(),p_password:$('password').value});sessionStorage.setItem('dqmc:token',r.token);$('password').value='';await load();notice('تم الدخول')})};
+$('logout').onclick=()=>run(async()=>{await rpc('dqmc_logout');sessionStorage.removeItem('dqmc:token');location.reload()});
+$('refresh').onclick=()=>run(load);$('back').onclick=()=>{selectedGov=null;render()};
+function editGov(g){editingVersion=g?.version??null;$('governorateId').value=g?.id||'';$('governorateName').value=g?.name||'';$('governorateDialog').showModal()}
+$('addGovernorate').onclick=()=>editGov(null);
+$('governorateForm').onsubmit=e=>{e.preventDefault();run(async()=>{await rpc('dqmc_hub_save_governorate',{p_id:$('governorateId').value||null,p_name:$('governorateName').value.trim(),p_expected_version:editingVersion});$('governorateDialog').close();await load();notice('حُفظت المحافظة')})};
+$('governorates').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.gov){selectedGov=b.dataset.gov;render()}if(b.dataset.govEdit)editGov(state.governorates.find(g=>g.id===b.dataset.govEdit));if(b.dataset.govAccounts)run(()=>openAccounts({governorate:state.governorates.find(g=>g.id===b.dataset.govAccounts),center:null}))};
+function editCenter(c){editingVersion=c?.version??null;$('centerId').value=c?.id||'';$('centerName').value=c?.name||'';$('centerShort').value=c?.short_name||'';$('centerFooter').value=c?.footer||'';$('centerDialog').showModal()}
 $('addCenter').onclick=()=>editCenter(null);
-$('centers').onclick=e=>{const del=e.target.closest('[data-delete-center]');if(del){deleteCenter(state.centers.find(c=>c.id===del.dataset.deleteCenter));return;}const op=e.target.closest('[data-open]'),st=e.target.closest('[data-settings]');if(op)location.href='app.html?center='+encodeURIComponent(op.dataset.open);if(st)editCenter(state.centers.find(c=>c.id===st.dataset.settings))};
-$('centerForm').onsubmit=e=>{e.preventDefault();run(async()=>{await DQMC.rpc('dqmc_save_center',{p_token:DQMC.token(),p_id:$('centerId').value||null,p_name:$('centerName').value.trim(),p_short_name:$('centerShort').value.trim(),p_footer:$('centerFooter').value.trim(),p_retention_days:Number($('centerRetention').value)||null,p_expected_version:editingVersion});$('centerDialog').close();await load();notice('حُفظ المركز. الحذف التلقائي للأرشيف يظل معطّلًا.')})};
-async function deleteCenter(c){
- if(!state.superadmin||!c)return;
- if(!confirm('حذف المركز «'+c.name+'» من قائمة المراكز؟ يُمنع الحذف إذا توجد بيانات أو حسابات مرتبطة. لا يتم مسح أي سجل.'))return;
- const typed=prompt('للتأكيد اكتبي اسم المركز كما هو: '+c.name);
- if(typed===null)return;if(typed!==c.name){notice('اسم المركز غير مطابق؛ لم يُحذف شيء.',true);return;}
- return run(async()=>{await DQMC.rpc('dqmc_delete_empty_center',{p_token:DQMC.token(),p_center:c.id,p_expected_version:c.version,p_confirm_name:typed});await load();notice('أُزيل المركز الفارغ من القائمة وأُوقف الوصول إليه. لم تُمسح بيانات أي مركز.');});
+$('centers').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.open)location.href='app.html?center='+encodeURIComponent(b.dataset.open);if(b.dataset.centerEdit)editCenter(state.centers.find(c=>c.id===b.dataset.centerEdit));if(b.dataset.centerAccounts){const c=state.centers.find(c=>c.id===b.dataset.centerAccounts);run(()=>openAccounts({center:c,governorate:state.governorates.find(g=>g.id===c.governorate_id)}))}};
+$('centerForm').onsubmit=e=>{e.preventDefault();run(async()=>{await rpc('dqmc_hub_save_center',{p_governorate:selectedGov,p_id:$('centerId').value||null,p_name:$('centerName').value.trim(),p_short_name:$('centerShort').value.trim(),p_footer:$('centerFooter').value.trim(),p_expected_version:editingVersion});$('centerDialog').close();await load();notice('حُفظ المركز')})};
+async function openAccounts(ctx){accountContext=ctx;accounts=await rpc('dqmc_hub_accounts',{p_governorate:ctx.governorate.id,p_center:ctx.center?.id||null});$('dashboard').hidden=true;$('accountPanel').hidden=false;$('accountsHeading').textContent='الحسابات — '+(ctx.center?.name||ctx.governorate.name);$('accountsHelp').textContent=ctx.center?'منح الصلاحيات وتحديث كلمات المرور.':'حسابات مسؤولي المحافظة.';
+ $('accountList').innerHTML=accounts.map(a=>`<div class="account-row"><div><b>${esc(a.username)}</b><p>${ctx.center?({admin:'مسؤول المركز',edit:'إدارية',view:'اطلاع فقط'}[a.role]||''):'مسؤول المحافظة'}</p></div>${a.editable?`<button class="secondary" data-account="${a.id}">تعديل الصلاحية / كلمة المرور</button>`:'<span>حسابك الحالي</span>'}</div>`).join('')||'<p>لم تُمنح حسابات بعد.</p>';
 }
-async function deleteAccount(a){
- if(!a||a.superadmin||a.editable===false)return;
- const scoped=!!centerContext;
- const text=scoped?'إزالة حساب «'+a.username+'» من هذا المركز؟ الحساب المشترك يحتفظ بوصوله للمراكز الأخرى. لا تتأثر بيانات الموظفات أو الجداول.':'حذف حساب الدخول «'+a.username+'» وصلاحياته لجميع المراكز؟ لا تُحذف بيانات الموظفات أو الجداول.';
- if(!confirm(text))return;
- return run(async()=>{const r=await DQMC.rpc('dqmc_delete_account',{p_token:DQMC.token(),p_id:a.id,p_center:scoped?centerContext.id:null,p_expected_version:a.edit_version,p_confirm_name:a.username});await loadAccounts();notice(r.mode==='center_access_removed'?'أُزيل وصول الحساب لهذا المركز فقط.':'حُذف حساب الدخول وصلاحياته؛ بيانات المراكز محفوظة.');});
-}
-async function loadAccounts(){
- if(centerContext){
-  const result=await DQMC.rpc('dqmc_center_accounts',{p_token:DQMC.token(),p_center:centerContext.id});
-  accounts=result.accounts.map(a=>({...a,memberships:[{center_id:centerContext.id,role:a.role,scopes:a.scopes}]}));
-  $('accountsHeading').textContent='الصلاحيات — '+result.center_name;
-  $('accountsHelp').textContent='حسابات هذا المركز فقط. يمكنك إضافة حساب وتحديد صلاحياته أو إلغاء دخوله لهذا المركز. الحساب المشترك تُعدل بيانات دخوله من الإدارة العامة.';
-  $('closeAccounts').textContent='← العودة إلى المركز';
- }else{
-  accounts=await DQMC.rpc('dqmc_accounts',{p_token:DQMC.token()});
-  $('accountsHeading').textContent='الحسابات والصلاحيات — الإدارة العامة';
- }
- $('accountPanel').hidden=false;$('dashboard').hidden=true;
- $('accountList').innerHTML=accounts.length?accounts.map(a=>`<div class="account-row"><div><b>${esc(a.username)}</b><p class="muted">${centerContext?(a.role==='admin'?'مسؤول المركز':a.role==='edit'?'تعديل حسب الأقسام':'مشاهدة')+(a.active?'':' — الحساب معطّل من الإدارة العامة'):(a.superadmin?'مسؤول عام':a.active?'مفعّل':'معطّل')+' — '+a.memberships.length+' مراكز'}</p></div>${a.superadmin||a.editable===false?'<span class="muted">حساب محمي</span>':`<div class="toolbar"><button data-account="${a.id}" class="secondary">تعديل</button><button data-delete-account="${a.id}" class="danger">${centerContext?'إزالة من المركز':'حذف الحساب'}</button></div>`}</div>`).join(''):'<p class="muted">لا توجد حسابات إضافية في هذا المركز. وصول المسؤول العام محفوظ تلقائيًا.</p>';
-}
-$('accounts').onclick=()=>run(loadAccounts);
-$('closeAccounts').onclick=()=>{if(centerContext){location.href='app.html?center='+encodeURIComponent(centerContext.id);return;}$('accountPanel').hidden=true;$('dashboard').hidden=false};
-function editAccount(a){
- $('accountId').value=a?.id||'';$('accountName').value=a?.username||'';$('accountPassword').value='';
- const locked=!!(centerContext&&a&&!a.credentials_editable);
- $('accountName').readOnly=locked;$('accountPassword').disabled=locked;
- $('accountActive').checked=centerContext?true:(a?.active??true);
- $('activeLabel').textContent=centerContext?'السماح بالدخول لهذا المركز':'الحساب مفعّل';
- $('accountHeading').textContent=centerContext?'حساب داخل '+centerContext.name:'حساب إداري';
- $('accountHelp').textContent=locked?'هذا الحساب مشترك أو تابع للإدارة العامة. عدّل صلاحياته في هذا المركز فقط؛ بيانات الدخول محمية.':centerContext?'الحساب الجديد يتبع هذا المركز فقط. إلغاء السماح يزيل صلاحية المركز دون حذف بيانات الموظفات.':'';
- const centers=centerContext?[centerContext]:state.centers;
- $('membershipFields').innerHTML=centers.map(c=>{const m=a?.memberships.find(m=>m.center_id===c.id);return `<div class="membership" data-center="${c.id}"><label class="check"><input class="selected" type="checkbox" ${m||centerContext?'checked':''} ${centerContext?'disabled':''}>${esc(c.name)}</label><select class="role"><option value="admin" ${m?.role==='admin'?'selected':''}>مسؤول المركز — جميع صلاحياته</option><option value="edit" ${!m||m.role==='edit'?'selected':''}>إدارية — تعديل حسب الأقسام</option><option value="view" ${m?.role==='view'?'selected':''}>مشاهدة داخل المركز</option></select><p class="roleHelp muted"></p><div class="scopes">${Object.entries(scopes).map(([key,label])=>`<label class="check"><input type="checkbox" value="${key}" ${m?.scopes.includes(key)?'checked':''}>${label}</label>`).join('')}</div></div>`}).join('');
- document.querySelectorAll('.membership').forEach(el=>{el.querySelector('.role').onchange=()=>updateMembershipControls(el);updateMembershipControls(el)});
- $('accountDialog').showModal();
-}
-function updateMembershipControls(el){const role=el.querySelector('.role').value;el.querySelector('.scopes').hidden=role!=='edit';el.querySelector('.roleHelp').textContent=role==='admin'?'جميع الأقسام والصلاحيات داخل هذا المركز. تحديد الأقسام متاح عند اختيار إدارية.':role==='view'?'مشاهدة بيانات المركز دون تعديل.':'اختاري الأقسام المسموح بتعديلها لهذا الحساب.';}
-$('addAccount').onclick=()=>editAccount(null);
-$('accountList').onclick=e=>{const del=e.target.closest('[data-delete-account]');if(del){deleteAccount(accounts.find(a=>a.id===del.dataset.deleteAccount));return;}const b=e.target.closest('[data-account]');if(b)editAccount(accounts.find(a=>a.id===b.dataset.account))};
-$('accountForm').onsubmit=e=>{e.preventDefault();run(async()=>{
- const memberships=[...document.querySelectorAll('.membership')].filter(el=>el.querySelector('.selected').checked).map(el=>({center_id:el.dataset.center,role:el.querySelector('.role').value,scopes:el.querySelector('.role').value==='edit'?[...el.querySelectorAll('.scopes input:checked')].map(i=>i.value):[]}));
- if(centerContext){
-  const a=accounts.find(a=>a.id===$('accountId').value),m=memberships[0];
-  if(!m)throw Error('INVALID_ACCOUNT');
-  if(a&&!$('accountActive').checked&&!confirm('إلغاء دخول هذا الحساب إلى '+centerContext.name+'؟ بيانات المركز تبقى محفوظة.'))return;
-  await DQMC.rpc('dqmc_save_center_account',{p_token:DQMC.token(),p_center:centerContext.id,p_id:$('accountId').value||null,p_username:$('accountName').value.trim(),p_password:$('accountPassword').value,p_enabled:$('accountActive').checked,p_role:m.role,p_scopes:m.scopes,p_expected_version:a?.edit_version||null});
- }else{
-  await DQMC.rpc('dqmc_save_account_v2',{p_token:DQMC.token(),p_id:$('accountId').value||null,p_username:$('accountName').value.trim(),p_password:$('accountPassword').value,p_active:$('accountActive').checked,p_memberships:memberships,p_expected_version:accounts.find(a=>a.id===$('accountId').value)?.edit_version??null});
- }
- $('accountDialog').close();await loadAccounts();notice(centerContext?'حُفظت صلاحيات هذا المركز.':'حُفظ الحساب وصلاحيات مراكزه.');
-})};
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-if(DQMC.token())run(load);
-
-if(new URLSearchParams(location.search).get('expired')==='1'&&!DQMC.token())notice('سجّلي الدخول هنا بحسابك المخصص للمركز.');
-window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+$('closeAccounts').onclick=()=>{$('accountPanel').hidden=true;$('dashboard').hidden=false;accountContext=null;render()};
+function editAccount(a){editingVersion=a?.version??null;$('accountId').value=a?.id||'';$('accountName').value=a?.username||'';$('accountPassword').value='';const locked=a?.credentials_editable===false;$('accountName').readOnly=locked;$('accountPassword').disabled=locked;$('accountPassword').required=!a;$('centerRoleFields').hidden=!accountContext.center;$('accountRole').value=a?.role||'admin';$('scopeFields').innerHTML=Object.entries(scopes).map(([k,v])=>`<label class="check"><input type="checkbox" value="${k}" ${(a?.scopes||[]).includes(k)?'checked':''}>${v}</label>`).join('');updateScopes();$('accountHelp').textContent=locked?'هذا الحساب مشترك مع جهة أخرى؛ بيانات دخوله محفوظة لدى الجهة المسؤولة عنه.':'تغيير كلمة المرور يطلب تسجيل الدخول مجددًا، وتبقى بيانات المركز كما هي.';$('accountDialog').showModal()}
+function updateScopes(){$('scopeFields').hidden=$('accountRole').value!=='edit'}$('accountRole').onchange=updateScopes;
+$('addAccount').onclick=()=>editAccount(null);$('accountList').onclick=e=>{const b=e.target.closest('[data-account]');if(b)editAccount(accounts.find(a=>a.id===b.dataset.account))};
+$('accountForm').onsubmit=e=>{e.preventDefault();run(async()=>{await rpc('dqmc_hub_save_account',{p_governorate:accountContext.governorate.id,p_center:accountContext.center?.id||null,p_id:$('accountId').value||null,p_username:$('accountName').value.trim(),p_password:$('accountPassword').value,p_role:$('accountRole').value,p_scopes:[...$('scopeFields').querySelectorAll('input:checked')].map(i=>i.value),p_expected_version:editingVersion});$('accountPassword').value='';$('accountDialog').close();await openAccounts(accountContext);notice('حُفظ الحساب')})};
+$('accountDialog').addEventListener('close',()=>{$('accountPassword').value=''});
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
+if(DQMC.token())run(async()=>{await load();const centerId=new URLSearchParams(location.search).get('center');if(new URLSearchParams(location.search).get('permissions')==='1'&&centerId){const center=state.centers.find(c=>c.id===centerId);if(center?.can_manage){selectedGov=center.governorate_id;await openAccounts({center,governorate:state.governorates.find(g=>g.id===selectedGov)})}}});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

@@ -53,8 +53,8 @@
   window.expireMainAdmin2026=validateHubSession;
   window.doLogin=()=>location.replace('index.html');
   const previous=window.show;window.show=function(id){if(id==='permissions'){location.href='index.html?permissions=1&center='+encodeURIComponent(center);return;}return previous.apply(this,arguments)};
-  const bar=document.createElement('div');bar.style.cssText='padding:12px;background:#fff4d6;display:flex;gap:15px;align-items:center;flex-wrap:wrap';
-  const b=document.createElement('button');b.textContent='← إدارة المراكز والإعدادات';b.onclick=()=>location.href='index.html';bar.append(b);
+  const bar=document.createElement('div');bar.className='no-print';bar.style.cssText='padding:12px;background:#edf2fa;display:flex;gap:15px;align-items:center;flex-wrap:wrap';
+  const b=document.createElement('button');b.textContent='← المحافظة والمراكز';b.onclick=()=>location.href='index.html';bar.append(b);
   const txt=document.createElement('strong');txt.textContent=ctx.center.name+' — الحساب الحالي: '+ctx.account.name;bar.append(txt);document.body.prepend(bar);
   document.querySelectorAll('#trialImport2026').forEach(e=>e.hidden=true);
   if(ctx.account.role==='edit'){window.dqWaToken20261018=token;}

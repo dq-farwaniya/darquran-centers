@@ -3,7 +3,7 @@ window.DQMC_CONFIG=Object.freeze({url:'https://epcbxnfouempccysckhz.supabase.co'
 /* Display and browser-form privacy settings; no saved center data is changed. */
 (function(){
  'use strict';
- const title='إدارة المراكز لجدول الحصص';
+ const title='جدول الحصص — المحافظات والمراكز';
  const center=new URLSearchParams(location.search).get('center');
  const protectedTypes=new Set(['password','hidden','checkbox','radio','button','submit','reset','file']);
  function prepareField(el){
@@ -27,7 +27,7 @@ window.DQMC_CONFIG=Object.freeze({url:'https://epcbxnfouempccysckhz.supabase.co'
   if(document.getElementById('dashboard')&&document.getElementById('loginForm')){
    document.title=title;
    const heading=document.querySelector('body > header h1');if(heading)heading.textContent=title;
-   const footer=document.querySelector('body > footer');if(footer)footer.textContent=title+' — محافظة الفروانية';
+   const footer=document.querySelector('body > footer');if(footer)footer.textContent=title;
   }
   if(!center||!document.getElementById('teacherModal'))return;
   prepareTree(document.documentElement);
@@ -38,3 +38,6 @@ window.DQMC_CONFIG=Object.freeze({url:'https://epcbxnfouempccysckhz.supabase.co'
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
+
+// Authenticated centers can render before the later approved digit helper loads.
+window.toArabicDigits2026 ||= function(value){return String(value??'').replace(/[0-9۰-۹]/g,c=>'٠١٢٣٤٥٦٧٨٩'[c.charCodeAt(0)&15]);};
