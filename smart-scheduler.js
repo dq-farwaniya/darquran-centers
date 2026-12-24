@@ -2,6 +2,10 @@
  const escape=window.DQMC?.escape||esc;let preview=null,dialog;
  const can=()=>role()==='admin'||(role()==='edit'&&hasScope2026('schedule'));
  const fingerprint=()=>JSON.stringify(rows);
+ function subjectKey(value){return DQSmart.norm(value).replace(/\s+(الكريم|الشريف|النبوية)$/,'').replace(/^ال/,'')}
+ function subjectMatches(text,subject){const normalized=DQSmart.norm(text).replace(/^ال/,''),key=subjectKey(subject);return normalized.startsWith(key)&&(!normalized[key.length]||/[\s—(0-9]/.test(normalized[key.length]))}
+ function lessonInfo(text){const classes=(window.scheduleClassMatches20261028?.(text)||[]).filter(c=>c.key!=='courses'),materials=subjects.map(x=>typeof x==='string'?x:x.name).filter(s=>subjectMatches(text,s));return classes.length===1&&materials.length===1?{subject:materials[0],className:classes[0].label}:null}
+
  function open(){
   if(!can())return alert('توزيع الحصص متاح لمن لديه صلاحية تعديل الجدول.');
   if(!window.dqRequirePersistence20261029?.())return;
@@ -55,7 +59,7 @@
   const commands=dialog.querySelector('#smartCommands').value,rearrange=dialog.querySelector('#smartRearrange').checked;
   const settingsKey='darquran_schedule_settings_20261029_v1',settings=JSON.parse(localStorage.getItem(settingsKey)||'[]'),demandRecord=settings.find(x=>x.id==='smart-requirements-20261224');
   const classKey=window.dailyClassStorageKey20261028,priorClasses=JSON.parse(localStorage.getItem(classKey)||'[]');
-  const parsed=DQPlanner.plan({commands,rows,subjects,classes:priorClasses,demands:demandRecord?.demands||[],matchesLesson:(text,subject,className)=>{const normalized=DQSmart.norm(text).replace(/^ال/,''),sub=DQSmart.norm(subject).replace(/\s+الكريم$/,'').replace(/^ال/,'');const classMatch=(window.scheduleClassMatches20261028?.(text)||[]).some(c=>DQSmart.norm(c.label)===DQSmart.norm(className));return classMatch&&normalized.startsWith(sub)&&(!normalized[sub.length]||/[\s—(]/.test(normalized[sub.length]))},isLocked:value=>!isCountedLesson2026(value)||/بالتناوب|تناوب|دورة/.test(value)});if(!parsed.ok)return error(parsed.errors.join('\n'));
+  const parsed=DQPlanner.plan({commands,rows,subjects,classes:priorClasses,demands:demandRecord?.demands||[],lessonInfo,matchesLesson:(text,subject,className)=>{const info=lessonInfo(text);return !!info&&subjectKey(info.subject)===subjectKey(subject)&&DQSmart.norm(info.className)===DQSmart.norm(className)},isLocked:value=>!isCountedLesson2026(value)||/بالتناوب|تناوب|دورة/.test(value)});if(!parsed.ok)return error(parsed.errors.join('\n'));
   if(!rearrange&&!parsed.rules.lessons.length&&!parsed.rules.flexLessons.length&&!parsed.changes.length)return error('أضيفي طلب توزيع أو تعديل.');
   const before=fingerprint(),localBefore=localStorage.getItem(ROWS_KEY),source=JSON.parse(before),center=window.DQ_CENTER?.id;
   const extraBefore=JSON.stringify([subjects,localStorage.getItem(SUBJECTS_KEY),localStorage.getItem(classKey),localStorage.getItem(settingsKey)]);

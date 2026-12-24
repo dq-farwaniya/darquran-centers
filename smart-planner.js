@@ -89,7 +89,7 @@ function plan(input){
  for(const i of redistributeTeachers)for(let slot=0;slot<20;slot++){
   const text=rows[i].slots[slot];if(!text)continue;
   if(input.isLocked?.(text)||(rows[i].fixedSlots||[]).some(p=>p.slot===slot&&p.text===text)){errors.push('لا يمكن نقل حصة مثبتة أو حصة تناوب: '+rows[i].name);continue}
-  const parts=text.split(/\s+—\s+/);if(parts.length!==2){errors.push('حددي مادة وفصل الحصة قبل نقلها: '+text);continue}
+  const decoded=input.lessonInfo?.(text),parts=decoded?[decoded.subject,decoded.className]:text.split(/\s+—\s+/);if(parts.length!==2){errors.push('حددي مادة وفصل الحصة قبل نقلها: '+text);continue}
   const candidates=(selected||rows.map((_,i)=>i)).filter(j=>!redistributeTeachers.includes(j)&&specialty(rows[j],parts[0]));
   if(!candidates.length){errors.push('نقص معلمات بتخصص '+parts[0]+' لاستقبال حصص '+rows[i].name);continue}
   if(candidates.some(j=>!Number.isInteger(rows[j].weeklyQuota))){errors.push('حددي نصاب المعلمات البديلات لتخصص '+parts[0]);continue}
