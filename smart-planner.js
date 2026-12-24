@@ -35,7 +35,14 @@ function plan(input){
     else if((m=line.match(/^أعد توزيع حصص المعلمة\s+«([^»]+)»\s+(?:لغيابها|لانتقالها)$/)))p=['إعادة توزيع',m[1]];
    }
    const op=norm(p[0]);
-   if(op==='اضافة معلمة'&&p.length===4){
+   if(op==='تفريغ الجدول'&&p.length===1){
+    if(rows.some(r=>(r.fixedSlots||[]).some(pin=>r.slots[pin.slot]===pin.text)))throw Error('الجدول يتضمن حصصًا مثبتة؛ ألغِ تثبيتها صراحةً قبل التفريغ');
+    rows.forEach(r=>{r.slots=Array(20).fill('')});changes.push('تفريغ حصص الجدول مع الاحتفاظ بجميع المعلمات وبياناتهن');
+   }else if(op==='نص حصة'&&p.length===5){
+    const parsed=engine.parse('تثبيت | '+p[1]+' | مادة | فصل | '+p[2]+' | '+p[3],rows);if(parsed.errors.length)throw Error(parsed.errors.join('\n'));const i=teacher(p[1]),slot=parsed.rules.lessons[0].fixed,r=rows[i],text=p[4].replace(/\\n/g,'\n');
+    if(text.length>500)throw Error('نص الحصة أطول من الحد المدعوم');if((r.fixedSlots||[]).some(pin=>pin.slot===slot&&pin.text===r.slots[slot]))throw Error('الحصة مثبتة؛ ألغِ تثبيتها صراحةً قبل تعديلها');
+    r.slots[slot]=text;changes.push('وضع نص الحصة للمعلمة '+r.name+' — '+p[2]+' '+p[3]+': '+text);
+   }else if(op==='اضافة معلمة'&&p.length===4){
     const name=clean(p[1]);if(!name||name.length>160||!p[2])throw Error('اسم المعلمة وتخصصها مطلوبان');if(rows.some(r=>norm(r.name)===norm(name)))throw Error('اسم المعلمة موجود بالفعل: '+name);
     rows.push({n:rows.length+1,name,dept:p[2],weeklyQuota:num(p[3]),connection:'معين',phone:'',total:'0',slots:Array(20).fill('')});changes.push('إضافة معلمة: '+name);
    }else if(op==='اضافة مادة'&&p.length===2)add(subjects,p[1],'مادة');
@@ -56,7 +63,7 @@ function plan(input){
     const parsed=engine.parse('تثبيت | '+p[1]+' | مادة | فصل | '+p[2]+' | '+p[3],rows);if(parsed.errors.length)throw Error(parsed.errors.join('\n'));const i=teacher(p[1]),slot=parsed.rules.lessons[0].fixed,r=rows[i];
     if((r.fixedSlots||[]).some(pin=>pin.slot===slot&&pin.text===r.slots[slot]))throw Error('الحصة مثبتة؛ ألغِ تثبيتها صراحةً قبل تعديلها');
     if(op==='تعديل حصة'){p[4]=nameOf(subjects[lookup(subjects,p[4],'المادة')]);lookup(classes,p[5],'الفصل')}
-    const after=op==='حذف حصة'?'':p[4]+' — '+p[5];changes.push(p[0]+': '+p[1]+' '+p[2]+' '+p[3]+' من «'+(r.slots[slot]||'فارغة')+'» إلى «'+(after||'فارغة')+'»');r.slots[slot]=after;
+    const after=op==='حذف حصة'?'':input.formatLesson?input.formatLesson(p[4],p[5],classes):p[4]+' — '+p[5];changes.push(p[0]+': '+p[1]+' '+p[2]+' '+p[3]+' من «'+(r.slots[slot]||'فارغة')+'» إلى «'+(after||'فارغة')+'»');r.slots[slot]=after;
    }
    else if((op==='تثبيت موجود'||op==='الغاء تثبيت')&&p.length===4){
     const parsed=engine.parse('تثبيت | '+p[1]+' | مادة | فصل | '+p[2]+' | '+p[3],rows);if(parsed.errors.length)throw Error(parsed.errors.join('\n'));const i=teacher(p[1]),slot=parsed.rules.lessons[0].fixed,r=rows[i];if(!r.slots[slot])throw Error('الحصة المحددة فارغة');r.fixedSlots=(r.fixedSlots||[]).filter(x=>x.slot!==slot);if(op==='تثبيت موجود')r.fixedSlots.push({slot,text:r.slots[slot]});changes.push(p[0]+': '+p[1]+' '+p[2]+' '+p[3]);
@@ -71,7 +78,7 @@ function plan(input){
   if(!demands.length)errors.push('حددي احتياج كل مادة وفصل وعدد حصصها أولًا؛ لا يمكن استنتاج أعداد الحصص من أسماء المعلمات. استخدمي: احتياج | المادة | الفصل | العدد');
   for(const demand of demands){try{
    lookup(subjects,demand.subject,'المادة');lookup(classes,demand.className,'الفصل');const required=num(demand.count);if(!required)throw Error('الاحتياج أكبر من صفر');
-   const matches=text=>input.matchesLesson?input.matchesLesson(text,demand.subject,demand.className):norm(text)===norm(demand.subject+' — '+demand.className);
+   const matches=text=>input.matchesLesson?input.matchesLesson(text,demand.subject,demand.className,classes):norm(text)===norm(demand.subject+' — '+demand.className);
    const existing=rows.reduce((n,r)=>n+r.slots.filter(matches).length,0);
    if(existing>required)throw Error('الحصص الحالية تتجاوز الاحتياج المحدد: '+demand.subject+' — '+demand.className+'؛ راجعيها يدويًا قبل التوزيع');
    const explicit=rules.lessons.concat(rules.flexLessons).filter(l=>norm(l.subject)===norm(demand.subject)&&norm(l.className)===norm(demand.className)).reduce((n,l)=>n+l.count,0);
@@ -89,7 +96,7 @@ function plan(input){
  for(const i of redistributeTeachers)for(let slot=0;slot<20;slot++){
   const text=rows[i].slots[slot];if(!text)continue;
   if(input.isLocked?.(text)||(rows[i].fixedSlots||[]).some(p=>p.slot===slot&&p.text===text)){errors.push('لا يمكن نقل حصة مثبتة أو حصة تناوب: '+rows[i].name);continue}
-  const decoded=input.lessonInfo?.(text),parts=decoded?[decoded.subject,decoded.className]:text.split(/\s+—\s+/);if(parts.length!==2){errors.push('حددي مادة وفصل الحصة قبل نقلها: '+text);continue}
+  const decoded=input.lessonInfo?.(text,classes),parts=decoded?[decoded.subject,decoded.className]:text.split(/\s+—\s+/);if(parts.length!==2){errors.push('حددي مادة وفصل الحصة قبل نقلها: '+text);continue}
   const candidates=(selected||rows.map((_,i)=>i)).filter(j=>!redistributeTeachers.includes(j)&&specialty(rows[j],parts[0]));
   if(!candidates.length){errors.push('نقص معلمات بتخصص '+parts[0]+' لاستقبال حصص '+rows[i].name);continue}
   if(candidates.some(j=>!Number.isInteger(rows[j].weeklyQuota))){errors.push('حددي نصاب المعلمات البديلات لتخصص '+parts[0]);continue}

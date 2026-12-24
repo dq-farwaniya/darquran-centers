@@ -37,14 +37,14 @@
    if(input.rearrange&&keys.length&&!input.isLocked?.(text)&&!source[r].fixedSlots?.some(p=>p.slot===s&&p.text===text))tasks.push(task);else fixed.push({...task,fixed:s});
   }
   for(const l of rules.lessons||[]){if(!validTeacher(l.teacher)||!l.subject?.trim()||!l.className?.trim()||!Number.isInteger(l.count)||l.count<1||l.count>20)return fail('بيانات توزيع غير صالحة');
-   const text=l.subject.trim()+' — '+l.className.trim(),keys=classes(text);
+   const text=input.formatLesson?input.formatLesson(l.subject.trim(),l.className.trim()):l.subject.trim()+' — '+l.className.trim(),keys=classes(text);
    if(!keys.length)return fail('الفصل غير معروف: '+l.className+'؛ أضيفيه إلى فصول الجدول أولًا');
    if(l.fixed!==undefined&&(!Number.isInteger(l.fixed)||l.fixed<0||l.fixed>=size||l.count!==1))return fail('موعد التثبيت غير صالح');
    for(let n=0;n<l.count;n++){const t={teacher:l.teacher,text,keys};if(l.fixed!==undefined)fixed.push({...t,fixed:l.fixed});else tasks.push(t)}
   }
   for(const l of rules.flexLessons||[]){
    if(!Array.isArray(l.teachers)||!l.teachers.length||l.teachers.some(r=>!validTeacher(r))||!Number.isInteger(l.count)||l.count<1||l.count>20||!l.subject?.trim()||!l.className?.trim())return fail('بيانات التوزيع التلقائي غير صالحة');
-   const text=l.subject.trim()+' — '+l.className.trim(),keys=classes(text);if(!keys.length)return fail('الفصل غير معروف: '+l.className);
+   const text=input.formatLesson?input.formatLesson(l.subject.trim(),l.className.trim()):l.subject.trim()+' — '+l.className.trim(),keys=classes(text);if(!keys.length)return fail('الفصل غير معروف: '+l.className);
    if(l.fixed!==undefined&&(!Number.isInteger(l.fixed)||l.fixed<0||l.fixed>=size||l.count!==1))return fail('موعد النقل غير صالح');
    for(let n=0;n<l.count;n++)tasks.push({teachers:[...new Set(l.teachers)],text,keys,requiredSlot:l.fixed});
   }

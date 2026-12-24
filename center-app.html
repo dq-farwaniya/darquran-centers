@@ -1641,23 +1641,25 @@ function updateScheduleTable20261028(table,html){
   const chars=[...alias.code].map(c=>/[0-9]/.test(c)?'['+c+'٠١٢٣٤٥٦٧٨٩'[Number(c)]+'۰۱۲۳۴۵۶۷۸۹'[Number(c)]+']':c).join('\\s*');
   return new RegExp('(^|[^0-9٠-٩۰-۹])('+chars+(alias.exact?'':'(?:\\s*[0-9٠-٩۰-۹])?')+')(?![\\p{L}0-9٠-٩۰-۹])','giu');
  }
- function refresh(){
-  const raw=localStorage.getItem(KEY);
-  if(raw===previousRaw&&definitions.length)return;
-  previousRaw=raw;
-  definitions=defaults.map(([value,label])=>({value,key:value,label,aliases:[value,label],custom:false}));
+ function registryFromLabels20261224(saved){
+  const definitions=defaults.map(([value,label])=>({value,key:value,label,aliases:[value,label],custom:false}));
   const seen=new Set(definitions.flatMap(d=>d.aliases.map(identity)));
-  let saved=[];try{const parsed=JSON.parse(raw||'[]');if(Array.isArray(parsed))saved=parsed;}catch{}
   for(const label of saved){
    if(typeof label!=='string'||!label.trim())continue;
    const key=identity(label);if(!key||seen.has(key))continue;seen.add(key);
    definitions.push({value:'custom:'+encodeURIComponent(key),key,label:label.trim(),aliases:[label.trim()],custom:true,codeAlias:derivedCodeAlias(label)});
    if(identity(label)==='ختمات')definitions[definitions.length-1].aliases.push('ختمة');
   }
-  patterns=definitions.filter(d=>d.value!=='courses').flatMap(d=>[...new Set(d.aliases)].map(alias=>({definition:d,expression:aliasPattern(alias)})).concat(d.codeAlias?[{definition:d,expression:codeSectionPattern(d.codeAlias)}]:[]));
+  const patterns=definitions.filter(d=>d.value!=='courses').flatMap(d=>[...new Set(d.aliases)].map(alias=>({definition:d,expression:aliasPattern(alias)})).concat(d.codeAlias?[{definition:d,expression:codeSectionPattern(d.codeAlias)}]:[]));
+  return {definitions,patterns};
+ }
+ function refresh(){
+  const raw=localStorage.getItem(KEY);if(raw===previousRaw&&definitions.length)return;previousRaw=raw;
+  let saved=[];try{const parsed=JSON.parse(raw||'[]');if(Array.isArray(parsed))saved=parsed;}catch{}
+  const registry=registryFromLabels20261224(saved);definitions=registry.definitions;patterns=registry.patterns;
  }
  window.dailyClassStorageKey20261028=KEY;
- window.dailyClassDefinitions20261028=()=>{refresh();return definitions.slice()};
+ window.dailyClassDefinitions20261028=labels=>{if(Array.isArray(labels))return registryFromLabels20261224(labels).definitions;refresh();return definitions.slice()};
  window.dailyClassDefinition20261028=value=>{refresh();return definitions.find(d=>d.value===value)||null};
  window.dailyClassFilterKey20261028=value=>{
   refresh();const key=identity(value);
@@ -1667,16 +1669,17 @@ function updateScheduleTable20261028(table,html){
   const part=key?definitions.filter(d=>d.value!=='courses'&&identity(d.label).includes(key)):[];if(part.length===1)return part[0].key;
   return key;
  };
- window.scheduleClassMatches20261028=function(value){
-  refresh();const text=String(value??''),candidates=[];
+ window.scheduleClassMatches20261028=function(value,stagedLabels){
+  if(!Array.isArray(stagedLabels))refresh();const registry=Array.isArray(stagedLabels)?registryFromLabels20261224(stagedLabels):{definitions,patterns};
+  const activeDefinitions=registry.definitions,activePatterns=registry.patterns;const text=String(value??''),candidates=[];
   // An explicit "subject — class" suffix is authoritative, including names
   // that are also subject names or contain punctuation.
   for(const separator of text.matchAll(/[\-–—:|]/g)){
    const suffix=text.slice(separator.index+1).trim();
-   const definition=definitions.find(d=>d.aliases.some(alias=>identity(alias)===identity(suffix)));
+   const definition=activeDefinitions.find(d=>d.aliases.some(alias=>identity(alias)===identity(suffix)));
    if(definition){const start=separator.index+1+text.slice(separator.index+1).search(/\S/);return [{key:definition.key,value:definition.value,label:definition.label,start,end:text.trimEnd().length}]}
   }
-  for(const {definition,expression}of patterns){
+  for(const {definition,expression}of activePatterns){
    expression.lastIndex=0;let m;
    while((m=expression.exec(text))!==null){
     const start=m.index+m[1].length,end=start+m[2].length;
@@ -2388,7 +2391,7 @@ rows=loadRows();subjects=loadArray(SUBJECTS_KEY,subjects);admins=loadArray(ADMIN
       }else{saveReview({});ready=true;applyData(data);}
       // Rendering can archive completed records; those writes must be journaled, too.
       if(Object.keys(pending()).length){status('محفوظ على هذا الجهاز — جارٍ تأكيد الحفظ السحابي.');schedule();}
-      else {const stamp=confirmedAt&&!isNaN(Date.parse(confirmedAt))?new Intl.DateTimeFormat('ar-KW',{timeZone:'Asia/Kuwait',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(confirmedAt)):'غير متاح';status('تم تأكيد الحفظ السحابي للجدول والأرشيف والحصر ✓ — آخر حفظ لهذه البيانات: '+stamp+' — إصدار البرنامج: ٦ نوفمبر ٢٠٢٦',true);}
+      else {const stamp=confirmedAt&&!isNaN(Date.parse(confirmedAt))?new Intl.DateTimeFormat('ar-KW',{timeZone:'Asia/Kuwait',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(confirmedAt)):'غير متاح';status('تم تأكيد الحفظ السحابي للجدول والأرشيف والحصر ✓ — آخر حفظ لهذه البيانات: '+stamp+' — إصدار البرنامج: ٢٤ ديسمبر ٢٠٢٦ — مراجعة العقل الذكي',true);}
     }catch(e){
       if(e.name==='QuotaExceededError'){ready=false;status('مساحة حفظ المتصفح غير كافية. أوقفنا التعديل؛ نزّلي نسخة البيانات قبل المتابعة.');return;}
       if(e.message==='MISSING_CLOUD_DATA'){ready=false;status('لم نجد بيانات سحابية مكتملة. أوقفنا التعديل لحماية البيانات؛ لم نستبدلها بجدول قديم أو فارغ.');}
@@ -5189,5 +5192,5 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%
 (function(){function install(){let b=document.getElementById('dqRestoreHome20261106');if(!b){b=document.createElement('button');b.id='dqRestoreHome20261106';b.className='action no-print';b.textContent='استعادة نسخة احتياطية';b.onclick=window.dqOpenRestore20261106;document.querySelector('#home .welcome')?.append(b)}b.hidden=role()!=='admin';document.querySelectorAll('[data-restore-admin]').forEach(x=>x.hidden=role()!=='admin');}const prev=window.applyRole;window.applyRole=function(){const r=prev.apply(this,arguments);install();return r};install();})();
 </script>
 
-<script src="smart-engine.js?v=20261224-r2"></script>
-<script src="smart-planner.js?v=20261224-r2"></script><script src="smart-scheduler.js?v=20261224-r2"></script>
+<script src="smart-engine.js?v=20261224-r3"></script>
+<script src="smart-planner.js?v=20261224-r3"></script><script src="smart-scheduler.js?v=20261224-r3"></script>
