@@ -5,7 +5,7 @@
  const params=new URLSearchParams(location.search),center=params.get('center')||'';
  const ctx=JSON.parse(get.call(sessionStorage,'dqmc:context:'+center)||'null');
  if(!ctx||!token){location.replace('index.html');throw Error('CENTER_LOGIN_REQUIRED')}
- window.DQ_CENTER=ctx.center;const prefix='dqmc:'+center+':';
+ window.DQ_CENTER=ctx.center;window.DQ_GOVERNORATE=ctx.governorate;const prefix='dqmc:'+center+':';
  const authKeys=new Set(['currentUser','loggedIn','dq_main_admin_token_v2','dq_wa_token_20261018']);
  const authPrefix=prefix+'account:'+ctx.account.id+':';
  raw.getItem=function(k){return get.call(authKeys.has(k)?sessionStorage:this,(authKeys.has(k)?authPrefix:prefix)+k)};
@@ -20,6 +20,7 @@
  async function validateHubSession(){try{assertCurrentSession();await rpc('dqmc_open_center',{p_token:token,p_center:center});window.dqAdminToken2026=token;window.dqWaToken20261018=token;const screen=document.getElementById('loginScreen');if(screen)screen.style.display='none';}catch(e){if(e.message==='SESSION_EXPIRED')unifiedLogin();else console.error('Center session verification:',e.message)}}
  const realFetch=window.fetch.bind(window),c=window.DQMC_CONFIG,docs=new Map();
  async function rpc(name,args){assertCurrentSession();const r=await realFetch(c.url+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:c.key,Authorization:'Bearer '+c.key,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(30000)});const data=await r.json();assertCurrentSession();if(!r.ok||data?.error){const message=data?.message||data?.error||'SERVER_ERROR';if(message==='SESSION_EXPIRED')unifiedLogin();throw Error(message)}return data;}
+ window.dqSaveCenterProfile20261224=async(name,footer)=>{const profile=await rpc('dqmc_hub_save_center_profile',{p_token:token,p_center:center,p_name:name,p_footer:footer,p_expected_version:ctx.center.version});ctx.center=profile;window.DQ_CENTER=profile;set.call(sessionStorage,'dqmc:context:'+center,JSON.stringify(ctx));return profile};
  const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
  window.fetch=async function(input,init={}){
   const u=new URL(typeof input==='string'?input:input.url,location.href);
@@ -54,7 +55,7 @@
   window.doLogin=()=>location.replace('index.html');
   const previous=window.show;window.show=function(id){if(id==='permissions'){location.href='index.html?permissions=1&center='+encodeURIComponent(center);return;}return previous.apply(this,arguments)};
   const bar=document.createElement('div');bar.className='no-print';bar.style.cssText='padding:12px;background:#edf2fa;display:flex;gap:15px;align-items:center;flex-wrap:wrap';
-  const b=document.createElement('button');b.textContent='← المحافظة والمراكز';b.onclick=()=>location.href='index.html';bar.append(b);
+  const b=document.createElement('button');b.textContent='← المحافظة والمراكز';b.onclick=()=>location.href='index.html';if(ctx.navigation_role==='governor') {b.textContent='← مراكز المحافظة';bar.append(b);}
   const txt=document.createElement('strong');txt.textContent=ctx.center.name+' — الحساب الحالي: '+ctx.account.name;bar.append(txt);document.body.prepend(bar);
   document.querySelectorAll('#trialImport2026').forEach(e=>e.hidden=true);
   if(ctx.account.role==='edit'){window.dqWaToken20261018=token;}

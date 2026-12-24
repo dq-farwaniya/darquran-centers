@@ -14,7 +14,9 @@ window.DQMC_CONFIG=Object.freeze({url:'https://epcbxnfouempccysckhz.supabase.co'
   if(!identity)return;
   if(!el.dataset.dqmcOriginalField)el.dataset.dqmcOriginalField=identity;
   el.setAttribute('autocomplete','off');
-  el.setAttribute('name','dqmc-'+center+'-'+el.dataset.dqmcOriginalField);
+  // Explicit control names are part of the approved form API (form.elements[name]).
+  // Preserve them; renaming breaks dynamic editors and their save buttons.
+  if(!el.hasAttribute('name'))el.setAttribute('name','dqmc-'+center+'-'+el.dataset.dqmcOriginalField);
  }
  function prepareTree(node){
   if(node.nodeType!==1)return;
