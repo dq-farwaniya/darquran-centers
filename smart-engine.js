@@ -34,7 +34,7 @@
   for(const b of rules.blocks||[]){if(!validTeacher(b.teacher)||!Array.isArray(b.days)||!Array.isArray(b.periods))return fail('منع غير صالح');for(const d of b.days)for(const p of b.periods){if(!Number.isInteger(d)||d<0||d>4||!Number.isInteger(p)||p<0||p>3)return fail('منع خارج أيام أو حصص الجدول');blocked.add(b.teacher+':'+(d*4+p))}}
   for(const l of rules.limits||[]){if(!validTeacher(l.teacher)||!Number.isInteger(l.max)||l.max<1||l.max>4)return fail('حد يومي غير صالح');limits.set(l.teacher,Math.min(limits.get(l.teacher)||4,l.max))}
   for(let r=0;r<source.length;r++)for(let s=0;s<size;s++){const text=source[r].slots[s];if(!text)continue;const keys=classes(text),task={teacher:r,text,keys,original:s};
-   if(input.rearrange&&keys.length&&!input.isLocked?.(text))tasks.push(task);else fixed.push({...task,fixed:s});
+   if(input.rearrange&&keys.length&&!input.isLocked?.(text)&&!source[r].fixedSlots?.some(p=>p.slot===s&&p.text===text))tasks.push(task);else fixed.push({...task,fixed:s});
   }
   for(const l of rules.lessons||[]){if(!validTeacher(l.teacher)||!l.subject?.trim()||!l.className?.trim()||!Number.isInteger(l.count)||l.count<1||l.count>20)return fail('بيانات توزيع غير صالحة');
    const text=l.subject.trim()+' — '+l.className.trim(),keys=classes(text);
@@ -42,19 +42,34 @@
    if(l.fixed!==undefined&&(!Number.isInteger(l.fixed)||l.fixed<0||l.fixed>=size||l.count!==1))return fail('موعد التثبيت غير صالح');
    for(let n=0;n<l.count;n++){const t={teacher:l.teacher,text,keys};if(l.fixed!==undefined)fixed.push({...t,fixed:l.fixed});else tasks.push(t)}
   }
+  for(const l of rules.flexLessons||[]){
+   if(!Array.isArray(l.teachers)||!l.teachers.length||l.teachers.some(r=>!validTeacher(r))||!Number.isInteger(l.count)||l.count<1||l.count>20||!l.subject?.trim()||!l.className?.trim())return fail('بيانات التوزيع التلقائي غير صالحة');
+   const text=l.subject.trim()+' — '+l.className.trim(),keys=classes(text);if(!keys.length)return fail('الفصل غير معروف: '+l.className);
+   if(l.fixed!==undefined&&(!Number.isInteger(l.fixed)||l.fixed<0||l.fixed>=size||l.count!==1))return fail('موعد النقل غير صالح');
+   for(let n=0;n<l.count;n++)tasks.push({teachers:[...new Set(l.teachers)],text,keys,requiredSlot:l.fixed});
+  }
+  const quota=r=>Number.isInteger(source[r].weeklyQuota)?source[r].weeklyQuota:Infinity;
+  const weight=t=>input.lessonWeight?input.lessonWeight(t.text):1;
+  const used=source.map(()=>0);
   if(tasks.length+fixed.length>source.length*size)return fail('عدد الحصص يتجاوز سعة الجدول');
-  const fits=(t,s)=>!out[t.teacher].slots[s]&&!blocked.has(t.teacher+':'+s)&&loads[t.teacher][Math.floor(s/4)]<(limits.get(t.teacher)||4)&&t.keys.every(k=>!occupied.has(s+':'+k));
-  function place(t,s,put){out[t.teacher].slots[s]=put?t.text:'';loads[t.teacher][Math.floor(s/4)]+=put?1:-1;for(const k of t.keys)if(put)occupied.set(s+':'+k,true);else occupied.delete(s+':'+k)}
-  for(const t of fixed){if(!fits(t,t.fixed))return fail('تعارض في حصة مثبتة أو مع شرط منع/حد يومي: '+source[t.teacher].name+' — '+t.text);place(t,t.fixed,true)}
+  const fits=(t,s)=>!out[t.teacher].slots[s]&&!blocked.has(t.teacher+':'+s)&&(weight(t)===0||loads[t.teacher][Math.floor(s/4)]<(limits.get(t.teacher)||4))&&used[t.teacher]+weight(t)<=quota(t.teacher)&&t.keys.every(k=>!occupied.has(s+':'+k));
+  function place(t,s,put){out[t.teacher].slots[s]=put?t.text:'';loads[t.teacher][Math.floor(s/4)]+=weight(t)>0?(put?1:-1):0;used[t.teacher]+=put?weight(t):-weight(t);for(const k of t.keys)if(put)occupied.set(s+':'+k,true);else occupied.delete(s+':'+k)}
+  for(const t of fixed){if(used[t.teacher]+weight(t)>quota(t.teacher))return fail('نقص في النصاب المتاح للمعلمة: '+source[t.teacher].name+'؛ الحصص الحالية تتجاوز النصاب المحدد '+quota(t.teacher));if(!fits(t,t.fixed))return fail('تعارض في حصة مثبتة أو مع شرط منع/حد يومي: '+source[t.teacher].name+' — '+t.text);place(t,t.fixed,true)}
+  // Necessary capacity checks explain shortages without spending the search budget on an impossible request.
+  const quotaGroups=new Map();
+  for(const task of tasks){const teachers=(task.teachers||[task.teacher]).slice().sort((a,b)=>a-b),key=teachers.join(',');const group=quotaGroups.get(key)||{teachers,required:0};group.required+=weight(task);quotaGroups.set(key,group)}
+  for(const group of quotaGroups.values()){const available=group.teachers.reduce((n,r)=>n+Math.max(0,quota(r)-used[r]),0);if(available<group.required)return fail('نقص في النصاب المتاح: المطلوب '+group.required+' والمتاح '+available+' لدى '+group.teachers.map(r=>source[r].name).join('، '));}
+  const classNeeds=new Map();for(const t of tasks)for(const key of t.keys)classNeeds.set(key,(classNeeds.get(key)||0)+1);
+  for(const [key,needed]of classNeeds){let available=0;for(let s=0;s<size;s++)if(!occupied.has(s+':'+key))available++;if(needed>available)return fail('نقص في حصص الفصل '+key+': المطلوب '+needed+' والمتاح '+available);}
   let nodes=0,limited=false;const started=Date.now(),maxNodes=input.maxNodes??150000;
   function search(todo){if(!todo.length)return true;if(++nodes>maxNodes||Date.now()-started>2000){limited=true;return false}
    let chosen=0,options=null;
-   for(let i=0;i<todo.length;i++){const choices=[];for(let s=0;s<size;s++)if(fits(todo[i],s))choices.push(s);if(!choices.length)return false;if(!options||choices.length<options.length){chosen=i;options=choices;if(choices.length===1)break}}
+   for(let i=0;i<todo.length;i++){const choices=[];for(const r of (todo[i].teachers||[todo[i].teacher]))for(let s=0;s<size;s++)if((todo[i].requiredSlot===undefined||todo[i].requiredSlot===s)&&fits({...todo[i],teacher:r},s))choices.push({teacher:r,slot:s});if(!choices.length)return false;if(!options||choices.length<options.length){chosen=i;options=choices;if(choices.length===1)break}}
    const t=todo[chosen],remaining=todo.slice(0,chosen).concat(todo.slice(chosen+1));
-   options.sort((a,b)=>(a===t.original?-100:loads[t.teacher][a>>2]*4+a%4)-(b===t.original?-100:loads[t.teacher][b>>2]*4+b%4));
-   for(const s of options){place(t,s,true);if(search(remaining))return true;place(t,s,false);if(limited)return false}return false;
+   options.sort((a,b)=>(a.slot===t.original?-100:used[a.teacher]*4+loads[a.teacher][a.slot>>2]*4+a.slot%4)-(b.slot===t.original?-100:used[b.teacher]*4+loads[b.teacher][b.slot>>2]*4+b.slot%4));
+   for(const choice of options){const assigned={...t,teacher:choice.teacher};place(assigned,choice.slot,true);if(search(remaining))return true;place(assigned,choice.slot,false);if(limited)return false}return false;
   }
-  if(!search(tasks))return fail(limited?'انتهت مهلة البحث؛ لم تُعتمد نتيجة. قللي الشروط أو الحصص ثم أعيدي المحاولة.':'لا يوجد توزيع يحقق جميع الشروط. راجعي أيام المنع والحصص المثبتة والحد اليومي.');
+  if(!search(tasks))return fail(limited?'انتهت مهلة البحث؛ لم تُعتمد نتيجة. قللي الشروط أو الحصص ثم أعيدي المحاولة.':'لا يوجد توزيع يحقق جميع الشروط. راجعي النصاب المتبقي والتخصص وأيام المنع والحصص المثبتة والحد اليومي. لم يُحفظ توزيع جزئي.');
   const changes=[];out.forEach((r,ri)=>r.slots.forEach((v,si)=>{if(v!==source[ri].slots[si])changes.push({teacher:ri,slot:si,before:source[ri].slots[si],after:v})}));
   return {ok:true,rows:out,changes,nodes};
  }

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<script src="config.js"></script>
-<script src="bridge.js"></script>
+<script src="config.js?v=20261224-r2"></script>
+<script src="bridge.js?v=20261224-r2"></script><script src="official-logos.js?v=20261224-r2"></script>
 <meta http-equiv="Content-Security-Policy" content="connect-src https://epcbxnfouempccysckhz.supabase.co https://cdn.jsdelivr.net;">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -619,19 +619,28 @@ function dqFooterGapPixels20261105(){
  return Math.max(2,26+value*(value<0?2.4:12));
 }
 function dqBrand20261105(){
- const defaults={center:'__DQ_CENTER_NAME__',appTitle:'نظام إدارة جدول حصص',exportTitle:'جدول نصاب حصص معلمات',signTitle:'مشرفة مركز دار قرآن __DQ_CENTER_NAME__',signName:'__DQ_CENTER_FOOTER__',notes:'ملاحظة: ١- دورة الأسماء الحسنى تقام تحت مظلة أنشطة التواصل وتحت إشراف التوجيه الفني.\n٢- الدورات العلمية بانتظار صدور قرار الموافقة من الإدارة.',leftLogo:'',rightLogo:'',footerGap:0};
- try{const all=JSON.parse(localStorage.getItem('darquran_schedule_settings_20261029_v1')||'[]');return {...defaults,...all.find(x=>x.id==='branding-20261105')};}catch{return defaults}
+ const defaults={center:'__DQ_CENTER_NAME__',appTitle:'نظام إدارة جدول حصص',exportTitle:'جدول نصاب حصص معلمات',signTitle:'مشرفة المركز',signName:'__DQ_CENTER_FOOTER__',notes:'ملاحظة: ١- دورة الأسماء الحسنى تقام تحت مظلة أنشطة التواصل وتحت إشراف التوجيه الفني.\n٢- الدورات العلمية بانتظار صدور قرار الموافقة من الإدارة.',leftLogo:'',rightLogo:'',footerGap:0};
+ let saved={};try{saved=JSON.parse(localStorage.getItem('darquran_schedule_settings_20261029_v1')||'[]').find(x=>x.id==='branding-20261105')||{}}catch{}
+ const b={...defaults,...saved};if(window.DQ_CENTER){
+  b.center=window.DQ_CENTER.name;const logos=window.DQ_OFFICIAL_LOGOS,gov=window.DQ_GOVERNORATE;
+  if(logos){b.rightLogo=logos.ministry;b.leftLogo=gov?.administration_logo||(gov?.name==='الفروانية'?logos.farwaniya:logos.blank)}
+  const footer=String(window.DQ_CENTER.footer||'').trim();
+  if(footer&&saved.centerProfileVersion!==window.DQ_CENTER.version){const lines=footer.split(/\r?\n/);if(lines.length===1&&!/مشرف|مدير|رئيس|مسؤول/.test(footer)){b.signTitle='مشرفة المركز';b.signName=footer}else{b.signTitle=lines.shift();b.signName=lines.join('\n')}}
+ }
+ return b;
 }
 function dqInstallBrand20261105(){
  const apply=()=>{
   const b=dqBrand20261105();document.title=b.appTitle+' '+b.center;
   const h=document.querySelector('header h1');if(h)h.textContent=document.title;
+  for(const target of ['.daily-footer-row-2026>div:last-child','.leave-supervisor-2026']){const el=document.querySelector(target);if(el){el.textContent=[b.signTitle,b.signName].filter(Boolean).join('\n');el.style.whiteSpace='pre-line'}}
+  const inherited=document.querySelectorAll('.leave-head-2026 .leave-logo-2026 img');if(inherited[0])inherited[0].src=b.rightLogo;if(inherited[1])inherited[1].src=b.leftLogo;
   const login=document.querySelector('.dq-login-footer p');if(login)login.textContent=b.center;
   window.dqScheduleTitle20261029=()=>b.exportTitle+' '+b.center+' للعام الدراسي '+dqAcademicYearLabel20261029()+'م';
   const print=document.getElementById('dqSchedulePrintTitle20261029');if(print)print.textContent=dqScheduleTitle20261029();
   let btn=document.getElementById('dqBrandButton20261105');
   if(!btn){btn=document.createElement('button');btn.id='dqBrandButton20261105';btn.className='action no-print';btn.textContent='⚙️ اسم المركز والشعارات والرأس والتذييل';btn.onclick=dqEditBrand20261105;document.querySelector('#home .welcome')?.append(btn)}
-  if(btn)btn.hidden=role()!=='admin';
+  if(btn){btn.hidden=role()!=='admin';btn.onclick=dqEditBrand20261105}
   let foot=document.getElementById('dqScheduleFooter20261105');
   if(!foot){foot=document.createElement('div');foot.id='dqScheduleFooter20261105';foot.className='dq-native-footer';document.getElementById('schedule')?.append(foot)}
   if(foot){foot.replaceChildren();const note=document.createElement('div'),sign=document.createElement('div');note.textContent=b.notes;sign.textContent=b.signTitle+'\n'+b.signName;foot.append(note,sign);foot.style.marginTop=dqFooterGapPixels20261105()+'px'}
@@ -660,10 +669,15 @@ function dqEditBrand20261105(){
  d.innerHTML='<h2>إعدادات اسم المركز والرأس والتذييل</h2><form method="dialog"><div id="dqBrandFields20261105"></div><p>التذييل يأتي بعد آخر سطر، مع حجز مساحة له عند تقسيم الصفحات.</p><label>مسافة التذييل (من −١٠ إلى ١٠؛ السالب يقرّب التذييل)<input name="footerGap" type="number" min="-10" max="10" step="1"></label><label>الشعار الأيسر<input type="file" name="leftLogo" accept="image/*"></label><img data-preview="leftLogo" style="max-height:80px"><label>الشعار الأيمن<input type="file" name="rightLogo" accept="image/*"></label><img data-preview="rightLogo" style="max-height:80px"><p id="dqBrandError20261105" style="color:#a00"></p><button type="submit">حفظ الإعدادات</button> <button type="button" id="dqBrandCancel20261105">إلغاء</button></form>';
  const f=d.querySelector('form'),fields=d.querySelector('#dqBrandFields20261105');
  for(const [key,label] of [['center','اسم المركز'],['appTitle','عنوان النظام'],['exportTitle','عنوان كشف النصاب'],['signTitle','صفة التوقيع'],['signName','اسم الموقعة'],['notes','الملاحظة أسفل الكشف']]){const l=document.createElement('label');l.textContent=label;l.style.display='block';const input=document.createElement(key==='notes'?'textarea':'input');input.name=key;input.value=b[key];input.style.cssText='display:block;width:95%;margin:8px 0 14px;padding:10px';if(key==='notes')input.rows=4;l.append(input);fields.append(l)}
- f.elements.footerGap.value=b.footerGap;const logos={leftLogo:b.leftLogo,rightLogo:b.rightLogo};
+ f.elements.footerGap.value=b.footerGap;
+ if(window.DQ_CENTER){for(const key of ['leftLogo','rightLogo']){f.elements[key].closest('label').hidden=true;d.querySelector('[data-preview="'+key+'"]').hidden=true}const note=document.createElement('p');note.textContent='شعار الوزارة ثابت. شعار الإدارة يُحدّث من إعدادات المحافظة ويظهر تلقائيًا في مراكزها.';fields.append(note)}
+ const logos={leftLogo:b.leftLogo,rightLogo:b.rightLogo};
  for(const key of ['leftLogo','rightLogo']){const preview=d.querySelector('[data-preview="'+key+'"]');if(logos[key])preview.src=logos[key];f.elements[key].onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const bitmap=await createImageBitmap(file),c=document.createElement('canvas'),scale=Math.min(1,600/Math.max(bitmap.width,bitmap.height));c.width=Math.round(bitmap.width*scale);c.height=Math.round(bitmap.height*scale);c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);bitmap.close();logos[key]=c.toDataURL('image/png');preview.src=logos[key]}catch{d.querySelector('#dqBrandError20261105').textContent='تعذر قراءة الشعار. اختاري صورة أخرى.'}}}
  d.querySelector('#dqBrandCancel20261105').onclick=()=>d.remove();
- f.onsubmit=e=>{e.preventDefault();if(role()!=='admin')return;if(!window.dqRequirePersistence20261029?.())return;const value={id:'branding-20261105',...logos};for(const key of ['center','appTitle','exportTitle','signTitle','signName','notes'])value[key]=f.elements[key].value.trim();const gap=Number(f.elements.footerGap.value);if(!value.center||!value.appTitle||!Number.isInteger(gap)||gap< -10||gap>10){d.querySelector('#dqBrandError20261105').textContent='أدخلي اسم المركز وعنوان النظام ومسافة صحيحة من −١٠ إلى ١٠.';return}value.footerGap=gap;try{const key='darquran_schedule_settings_20261029_v1',all=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([...all.filter(x=>x.id!==value.id),value]));dqApplyBrand20261105();d.remove()}catch{d.querySelector('#dqBrandError20261105').textContent='تعذر حفظ الإعدادات. أعيدي المحاولة.'}};
+ f.onsubmit=async e=>{e.preventDefault();if(role()!=='admin')return;if(!window.dqRequirePersistence20261029?.())return;const value={id:'branding-20261105',...logos};for(const key of ['center','appTitle','exportTitle','signTitle','signName','notes'])value[key]=f.elements[key].value.trim();const gap=Number(f.elements.footerGap.value);if(!value.center||!value.appTitle||!Number.isInteger(gap)||gap< -10||gap>10){d.querySelector('#dqBrandError20261105').textContent='أدخلي اسم المركز وعنوان النظام ومسافة صحيحة من −١٠ إلى ١٠.';return}value.footerGap=gap;const submit=f.querySelector('button[type="submit"]');submit.disabled=true;
+ try{if(window.DQ_CENTER){const profile=await window.dqSaveCenterProfile20261224(value.center,[value.signTitle,value.signName].filter(Boolean).join('\n'));value.centerProfileVersion=profile.version}
+ const key='darquran_schedule_settings_20261029_v1',all=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([...all.filter(x=>x.id!==value.id),value]));dqApplyBrand20261105();d.remove();if(window.DQ_CENTER)location.reload();
+ }catch(e){d.querySelector('#dqBrandError20261105').textContent='تعذر إكمال حفظ الإعدادات: '+(window.DQMC?.message(e)||e.message)}finally{submit.disabled=false}};
  document.body.append(d);d.showModal();
 }
 
@@ -2043,7 +2057,7 @@ function updateScheduleTable20261028(table,html){
   try{recoverRestore()}catch(e){broken=true;}
   function backupPayload(){
     const data={};SYNC_KEYS.forEach(k=>data[k]=value(k));
-    return {format:'dq-safety-backup-20261028',schemaVersion:2,cloudId:CLOUD_ID,center:typeof dqBrand20261105==='function'?dqBrand20261105().center:'',savedAt:new Date().toISOString(),data,pending:pending(),conflictDecisions:review,beforeRemote:JSON.parse(localStorage.getItem(BACKUP)||'null'),lastCloud:lastRemote,leaveLedger:JSON.parse(localStorage.getItem(ledgerKey)||'null'),leaveLedgerBlockedDrafts:JSON.parse(localStorage.getItem(ledgerKey+':blocked-drafts')||'[]')};
+    return {format:'dq-safety-backup-20261028',schemaVersion:2,cloudId:CLOUD_ID,centerId:window.DQ_CENTER?.id||null,center:typeof dqBrand20261105==='function'?dqBrand20261105().center:'',savedAt:new Date().toISOString(),data,pending:pending(),conflictDecisions:review,beforeRemote:JSON.parse(localStorage.getItem(BACKUP)||'null'),lastCloud:lastRemote,leaveLedger:JSON.parse(localStorage.getItem(ledgerKey)||'null'),leaveLedgerBlockedDrafts:JSON.parse(localStorage.getItem(ledgerKey+':blocked-drafts')||'[]')};
   }
   function treeValid(v,depth=0){
     if(depth>30)return false;
@@ -2053,6 +2067,7 @@ function updateScheduleTable20261028(table,html){
   }
   function validateRestore(file){
     if(!object(file)||file.format!=='dq-safety-backup-20261028'||!object(file.data)||!treeValid(file))throw Error('الملف ليس نسخة بيانات صالحة لهذا البرنامج.');
+    if(file.centerId&&file.centerId!==window.DQ_CENTER?.id)throw Error('هذه النسخة تخص مركزًا آخر؛ لم تتغير البيانات.');
     if(file.cloudId&&file.cloudId!==CLOUD_ID)throw Error('هذه النسخة تخص مركزًا أو برنامجًا آخر.');
     if(!Array.isArray(file.data[ROWS_KEY])||!file.savedAt||isNaN(Date.parse(file.savedAt)))throw Error('النسخة لا تحتوي على جدول معلمات وتاريخ حفظ صحيحين.');
     const changes={};
@@ -2884,7 +2899,7 @@ async function exportTodayMovementsPdf2026(){
    const page=document.createElement('div');page.dir='rtl';page.style.cssText='background:#fff;color:#1c344f;font-family:Tahoma,Arial,sans-serif;width:940px;min-height:1200px;box-sizing:border-box;padding:34px 42px;display:flex;flex-direction:column';
    const logo=(src)=>src?'<img src="'+src+'" style="width:94px;height:100px;object-fit:contain">':'<div style="width:94px"></div>';
    const rows=subset.map((e,i)=>'<tr><td>'+(start+i+1)+'</td><td>'+esc(e.name)+'</td><td>'+esc(movementJob20261025(e))+'</td><td>'+esc(e.type)+'</td><td>'+esc(e.time)+'</td><td>'+esc(window.movementDisplayNote20261020?movementDisplayNote20261020(e):(e.notes||'—'))+'</td></tr>').join('');
-   page.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:3px solid #244d80;padding-bottom:14px">'+logo(logos[0])+'<div style="text-align:center;flex:1"><div style="font-size:19px;font-weight:bold;color:#183d70">__DQ_CENTER_NAME__</div><h2 style="font-size:25px;color:#173c6d;margin:14px 0 4px">كشف حركة الدوام اليومي للموظفات</h2></div>'+logo(logos[1])+'</div><div style="display:flex;justify-content:space-between;margin:22px 0 15px;font-size:17px"><b>التاريخ: '+esc(today)+'</b><b>إجمالي الحركات: '+entries.length+'</b></div><table style="border-collapse:collapse;width:100%;table-layout:fixed;text-align:center;font-size:16px"><thead><tr style="background:#dce5f0;color:#19385e"><th style="width:6%">م</th><th style="width:25%">اسم الموظفة</th><th style="width:12%">الوظيفة</th><th style="width:22%">نوع الحركة</th><th style="width:12%">وقت التسجيل</th><th style="width:23%">ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table><div style="margin-top:auto;padding-top:35px"><div style="display:flex;justify-content:space-between;gap:25px;text-align:center;font-size:15px"><div><b>إعداد ومتابعة</b><div style="margin-top:9px">أ. مريم العتيبي</div></div><div><b>مشرفة مركز __DQ_CENTER_NAME__</b><div style="margin-top:9px">__DQ_CENTER_FOOTER__</div></div></div><div style="border-top:2px solid #244d80;margin-top:24px;padding-top:8px;text-align:center;color:#64748b;font-size:12px">نظام إدارة جدول حصص __DQ_CENTER_NAME__ — صفحة '+(Math.floor(start/pageSize)+1)+' من '+Math.ceil(entries.length/pageSize)+'</div></div>';
+   page.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:3px solid #244d80;padding-bottom:14px">'+logo(logos[0])+'<div style="text-align:center;flex:1"><div style="font-size:19px;font-weight:bold;color:#183d70">__DQ_CENTER_NAME__</div><h2 style="font-size:25px;color:#173c6d;margin:14px 0 4px">كشف حركة الدوام اليومي للموظفات</h2></div>'+logo(logos[1])+'</div><div style="display:flex;justify-content:space-between;margin:22px 0 15px;font-size:17px"><b>التاريخ: '+esc(today)+'</b><b>إجمالي الحركات: '+entries.length+'</b></div><table style="border-collapse:collapse;width:100%;table-layout:fixed;text-align:center;font-size:16px"><thead><tr style="background:#dce5f0;color:#19385e"><th style="width:6%">م</th><th style="width:25%">اسم الموظفة</th><th style="width:12%">الوظيفة</th><th style="width:22%">نوع الحركة</th><th style="width:12%">وقت التسجيل</th><th style="width:23%">ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table><div style="margin-top:auto;padding-top:35px"><div style="display:flex;justify-content:space-between;gap:25px;text-align:center;font-size:15px"><div><b>إعداد ومتابعة</b><div style="margin-top:9px">أ. مريم العتيبي</div></div><div><b>'+esc(dqBrand20261105().signTitle)+'</b><div style="margin-top:9px">'+esc(dqBrand20261105().signName)+'</div></div></div><div style="border-top:2px solid #244d80;margin-top:24px;padding-top:8px;text-align:center;color:#64748b;font-size:12px">نظام إدارة جدول حصص __DQ_CENTER_NAME__ — صفحة '+(Math.floor(start/pageSize)+1)+' من '+Math.ceil(entries.length/pageSize)+'</div></div>';
    const style=document.createElement('style');style.textContent='table th,table td{border:1px solid #9cadc2;padding:12px 7px;overflow-wrap:anywhere;vertical-align:middle}tbody tr:nth-child(even){background:#f3f6fb}';page.prepend(style);host.appendChild(page);
    await Promise.all(Array.from(page.querySelectorAll('img')).map(im=>im.complete?Promise.resolve():new Promise(resolve=>{im.onload=resolve;im.onerror=resolve})));
    const canvas=await html2canvas(page,{scale:1.5,backgroundColor:'#fff',useCORS:true,logging:false});
@@ -5174,5 +5189,5 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%
 (function(){function install(){let b=document.getElementById('dqRestoreHome20261106');if(!b){b=document.createElement('button');b.id='dqRestoreHome20261106';b.className='action no-print';b.textContent='استعادة نسخة احتياطية';b.onclick=window.dqOpenRestore20261106;document.querySelector('#home .welcome')?.append(b)}b.hidden=role()!=='admin';document.querySelectorAll('[data-restore-admin]').forEach(x=>x.hidden=role()!=='admin');}const prev=window.applyRole;window.applyRole=function(){const r=prev.apply(this,arguments);install();return r};install();})();
 </script>
 
-<script src="smart-engine.js"></script>
-<script src="smart-scheduler.js"></script>
+<script src="smart-engine.js?v=20261224-r2"></script>
+<script src="smart-planner.js?v=20261224-r2"></script><script src="smart-scheduler.js?v=20261224-r2"></script>
