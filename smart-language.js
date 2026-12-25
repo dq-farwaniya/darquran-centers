@@ -17,7 +17,7 @@
 
  function splitCount(text){const tokens=text.trim().split(/\s+/);for(let n=Math.min(5,tokens.length-1);n>0;n--){const count=number(tokens.slice(-n).join(' '));if(count!==null)return {text:tokens.slice(0,-n).join(' ').replace(/\s+(?:بعدد|عدد|بنصاب)$/,'').trim(),count}}return null}
  function parse(raw,context={}){
-  let line=String(raw).trim().replace(/[.!؟?]+$/,'').replace(/^(?:(?:لو سمحت|لو سمحتي|من فضلك|ممكن|رجاء|أبيك|ابيك|أريد|اريد|أبي|ابي|أبغى|ابغى)\s+)+/,'');let m;
+  let line=String(raw).normalize('NFKC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[\u064b-\u0652\u0670\u0640]/g,'').trim().replace(/[.!؟?]+$/,'').replace(/^(?:(?:لو سمحت|لو سمحتي|من فضلك|ممكن|رجاء|أبيك|ابيك|أريد|اريد|أبي|ابي|أبغى|ابغى)\s+)+/,'');let m;
   const contextPerson=context.conversation;
   if((m=line.match(/^(?:خل|خلي|اجعل|خليها|حدد|حددي)\s+(?:نصابها|نصاب المعلمة|نصاب الادارية|نصاب الإدارية)\s+(.+)$/))|| (m=line.match(/^نصابها\s+(.+)$/))){
    if(!contextPerson||contextPerson.kind!=='teachers')throw Error('أي معلمة تقصدين؟ اكتبي اسمها مع النصاب أولًا.');
@@ -55,12 +55,14 @@
    return ['إسناد فصل',className,clean(tail),subject,count,day,period];
   }
   if(new RegExp('^'+add+'\\s+(?:ال)?(?:فصل|صف|ماد[ةه])$').test(line))throw Error('ما اسم الفصل أو المادة التي تريدين إضافتها؟');
-  if(new RegExp('^'+add+'\\s+(?:ال)?[إا]داري[ةه]$').test(line))throw Error('ما اسم الإدارية التي تريدين إضافتها؟');
+  if(new RegExp('^'+add+'\\s+(?:ال)?[إأا]داري[ةه]$').test(line))throw Error('ما اسم الإدارية التي تريدين إضافتها؟');
   if(new RegExp('^'+add+'\\s+(?:ال)?معلم[ةه]$').test(line))throw Error('ما اسم المعلمة التي تريدين إضافتها؟');
-  if((m=line.match(new RegExp('^'+add+'\\s+(?:ال)?[إا]داري[ةه]\\s+(.+)$')))){
-   const data=m[1].split(/\s*[,،/]\s*|\s+(?:قسمها|قسم|القسم)\s+/).map(clean);return ['إضافة إدارية',data[0].replace(/^(?:اسمها|باسم)\s+/,''),data[1]||''];
+  if((m=line.match(new RegExp('^'+add+'\\s+(?:ال)?[إأا]داري[ةه]\\s+(.+)$')))){
+   let rest=m[1].replace(/^(?:اسمها|باسم|الاسم)\s+/,'').trim(),dept='',part;
+   if((part=rest.match(/(?:\s+|[,،/]\s*)و?(?:في\s+|بـ?\s*)?(?:قسمها|القسم|قسم)\s*[:=]?\s+(.+)$/))){dept=clean(part[1]);rest=rest.slice(0,part.index).trim();}
+   const data=rest.split(/\s*[,،/]\s*/).map(clean);return ['إضافة إدارية',data[0],dept||data[1]||''];
   }
-  if((m=line.match(new RegExp('^'+del+'\\s+(?:ال)?[إا]داري[ةه]\\s+(.+)$'))))return ['حذف إدارية',clean(m[1])];
+  if((m=line.match(new RegExp('^'+del+'\\s+(?:ال)?[إأا]داري[ةه]\\s+(.+)$'))))return ['حذف إدارية',clean(m[1])];
   if((m=line.match(new RegExp('^'+add+'\\s+(?:ال)?(فصل|صف|ماد[ةه])\\s+(.+)$'))))return [/ماد/.test(m[1])?'إضافة مادة':'إضافة فصل',clean(m[2].replace(/^(?:باسم|اسمه|اسمها|يسمى|اسم)\s+/,''))];
   if((m=line.match(new RegExp('^'+add+'\\s+(?:(?:ال)?معلم[ةه]\\s+)?(.+)$')))&&!/[|]/.test(line)){
    // Leave documented quoted speech to the original parser.
