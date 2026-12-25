@@ -9,7 +9,7 @@ const quotaWords={'صفر':0,'واحد':1,'واحدة':1,'اثنين':2,'اثن�
 const clean=s=>String(s??'').trim().replace(/^[«"“]|[»"”]$/g,'').trim();
 function plan(input){
  const rows=copy(input.rows),sourceIndexes=input.rows.map((_,i)=>i),admins=copy(input.admins||[]),adminSourceIndexes=(input.admins||[]).map((_,i)=>i),subjects=copy(input.subjects||[]),classes=copy(input.classes||[]),errors=[],notes=[],rules={lessons:[],blocks:[],limits:[],flexLessons:[]},redistributeTeachers=[],demands=copy(input.demands||[]),preferences=new Map();let bulkRequested=false;
- let selected=null;const changes=[];let conversation=input.conversation?copy(input.conversation):null;
+ let selected=null;const changes=[];let conversation=input.conversation?copy(input.conversation):null,clarification=null,reviewRequired=false,revealClass=null;
  const remembered=input.savedRules||{};rules.contiguousTeachers=[];
  function rememberedIndex(rule){const list=rows.map((r,i)=>({r,i})).filter(x=>rule.staffId?String(x.r.staffId||x.r.id)===String(rule.staffId):language.norm(x.r.name)===language.norm(rule.name));return list.length===1?list[0].i:null;}
  for(const item of remembered.blocks||[]){const i=rememberedIndex(item);if(i!==null)rules.blocks.push({teacher:i,days:copy(item.days),periods:copy(item.periods)});}
@@ -35,7 +35,7 @@ function plan(input){
  const departmentTeachers=name=>{const key=departmentKey(clean(name));if(!key)throw Error('اسم القسم مطلوب');const found=rows.map((r,i)=>departmentKey(r.dept)===key?i:-1).filter(i=>i>=0);if(!found.length)throw Error('لا توجد معلمات في القسم: '+name);return found};
  const specialty=(r,s)=>{const names=Array.isArray(r.specialties)?r.specialties:[r.dept||''];return names.some(x=>{const a=canonicalSubject(String(x).replace(/^قسم\s+/,''));const b=canonicalSubject(s);return !!a&&a===b})};
  const choose=selector=>{selector=clean(selector);if(/^(الجميع|جميع المعلمات|بقية المعلمات)$/.test(selector))return rows.map((_,i)=>i);if(selector.startsWith('قسم ')){return departmentTeachers(selector.slice(4))}return selector.split(/[،,]/).map(x=>teacher(x.replace(/^المعلمة\s+/,'')))};
- const add=(list,value,label)=>{value=clean(value);if(!value||value.length>160||/[|\r\n]/.test(value))throw Error(label+' غير صالح');if(list.some(v=>label==='مادة'?canonicalSubject(nameOf(v))===canonicalSubject(value):norm(nameOf(v))===norm(value)))throw Error(label+' موجود بالفعل: '+value);list.push(value);changes.push('إضافة '+label+': '+value)};
+ const add=(list,value,label)=>{value=clean(value);if(label==='فصل'&&/(?:للمعلم[ةه]|الحص[ةه]\s|يوم\s+(?:الأحد|الاحد|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس))/.test(value))throw Error('هذا طلب إسناد حصة، وليس اسم فصل فقط. اكتبي مثلًا: أضف فصل 5م2 للمعلمة سارة.');if(!value||value.length>160||/[|\r\n]/.test(value))throw Error(label+' غير صالح');if(list.some(v=>label==='مادة'?canonicalSubject(nameOf(v))===canonicalSubject(value):norm(nameOf(v))===norm(value)))throw Error(label+' موجود بالفعل: '+value);list.push(value);changes.push('إضافة '+label+': '+value)};
  for(const [lineIndex,raw]of language.splitCommands(input.commands).entries()){
   let line=raw.trim();if(!line)continue;
   try{
@@ -73,10 +73,47 @@ function plan(input){
    let op=norm(p[0]).replace(/^اضف (معلمة|مادة|فصل)$/,'اضافة $1');
    if(input.allowScope){
     if(op==='حذف موظفة'){if(input.allowScope('admins')&&!input.allowScope('teachers'))op='حذف ادارية';else if(input.allowScope('teachers')&&!input.allowScope('admins'))op='حذف معلمة';}
-    const scopes={'تتابع القسم':['schedule'],'إلغاء قواعد':['schedule'],'الغاء قواعد':['schedule'],'اضافة معلمة':['teachers'],'حذف معلمة':['teachers'],'حذف موظفة':['teachers','admins'],'اضافة ادارية':['admins'],'حذف ادارية':['admins'],'اضافة مادة':['subjects'],'اضافة فصل':['daily'],'نصاب':['teachers'],'نصاب القسم':['teachers'],'نصاب قسم':['teachers'],'تخصص':['teachers'],'تثبيت معلمة':['schedule','teachers'],'تثبيت موجود':['schedule','teachers'],'الغاء تثبيت':['schedule','teachers'],'اختيار':['schedule'],'احتياج':['schedule'],'توزيع الاحتياج':['schedule'],'توزيع تلقائي':['schedule'],'وزع':['schedule'],'تثبيت':['schedule'],'منع':['schedule'],'حد يومي':['schedule'],'اعادة توزيع':['schedule'],'تعديل حصة':['schedule'],'حذف حصة':['schedule'],'نص حصة':['schedule'],'تفريغ الجدول':['schedule']};
+    const scopes={'اسناد فصل':['schedule'],'تتابع القسم':['schedule'],'إلغاء قواعد':['schedule'],'الغاء قواعد':['schedule'],'اضافة معلمة':['teachers'],'حذف معلمة':['teachers'],'حذف موظفة':['teachers','admins'],'اضافة ادارية':['admins'],'حذف ادارية':['admins'],'اضافة مادة':['subjects'],'اضافة فصل':['daily'],'نصاب':['teachers'],'نصاب القسم':['teachers'],'نصاب قسم':['teachers'],'تخصص':['teachers'],'تثبيت معلمة':['schedule','teachers'],'تثبيت موجود':['schedule','teachers'],'الغاء تثبيت':['schedule','teachers'],'اختيار':['schedule'],'احتياج':['schedule'],'توزيع الاحتياج':['schedule'],'توزيع تلقائي':['schedule'],'وزع':['schedule'],'تثبيت':['schedule'],'منع':['schedule'],'حد يومي':['schedule'],'اعادة توزيع':['schedule'],'تعديل حصة':['schedule'],'حذف حصة':['schedule'],'نص حصة':['schedule'],'تفريغ الجدول':['schedule']};
     if((scopes[op]||(/^المعلمة\s/.test(p[0])?['schedule']:[])).some(scope=>!input.allowScope(scope)))throw Error('لا تتوفر صلاحية تنفيذ هذا الجزء من الطلب.');
    }
-   if(op==='تتابع القسم'&&p.length===2){const indices=departmentTeachers(p[1]);rules.contiguousTeachers=[...new Set(rules.contiguousTeachers.concat(indices))];changes.push('تتابع حصص كل معلمة في قسم '+p[1]+' داخل اليوم نفسه.');
+   if(op==='اسناد فصل'&&p.length===7){
+    reviewRequired=true;
+    const ask=(field,message)=>{clarification={lineIndex,intent:p.slice(),field,message};throw Error(message);};
+    let index;try{index=teacher(p[2]);}catch(e){ask('teacher',e.message);}
+    const r=rows[index];p[2]=r.name;conversation={kind:'teachers',name:r.name,staffId:r.staffId||r.id};
+    const compact=norm(p[1]).replace(/\s/g,'');let className=/^\d+[مت]\d*$/.test(compact)?compact:clean(p[1]);p[1]=className;
+    if(!className||className.length>160||/[|\r\n]/.test(className))throw Error('اسم الفصل غير صالح.');
+    if(!p[3]){const specialties=(Array.isArray(r.specialties)&&r.specialties.length?r.specialties:[r.dept||'']).map(canonicalSubject),matches=subjects.filter(s=>specialties.includes(canonicalSubject(nameOf(s))));if(matches.length===1)p[3]=nameOf(matches[0]);else ask('subject','ما المادة التي تدرّسها '+r.name+' لهذا الفصل؟ اكتبي المادة، ويمكنك معها عدد الحصص.');}
+    let subject;try{subject=nameOf(subjects[lookup(subjects,p[3],'المادة')]);}catch(e){ask('subject',e.message+' — اكتبي اسم مادة مسجلة.');}p[3]=subject;
+    if(p[5]&&!p[6])ask('period','حددتِ يوم '+p[5]+'. أي حصة تريدين لـ'+r.name+'؟');
+    if(p[6]&&!p[5])ask('day','حددتِ الحصة '+p[6]+'. في أي يوم تريدينها؟');
+    let fixed;
+    if(p[5]&&p[6]){const test=engine.parse('تثبيت | '+r.name+' | '+subject+' | '+className+' | '+p[5]+' | '+p[6],rows);if(test.errors.length)throw Error(test.errors.join('\n'));fixed=test.rules.lessons[0].fixed;}
+    const labels=classes.some(c=>norm(c).replace(/\s/g,'')===norm(className).replace(/\s/g,''))?classes:[...classes,className];
+    const matches=text=>input.matchesLesson?input.matchesLesson(text,subject,className,labels):norm(text)===norm((input.formatLesson?input.formatLesson(subject,className,labels):subject+' — '+className));
+    const existing=r.slots.filter(matches).length;let count=p[4]?num(p[4]):undefined;
+    if(count===undefined&&fixed!==undefined)count=1;
+    if(count===undefined){const demand=demands.find(d=>canonicalSubject(d.subject)===canonicalSubject(subject)&&norm(d.className).replace(/\s/g,'')===norm(className).replace(/\s/g,''));if(demand){const allocated=rows.reduce((n,t)=>n+t.slots.filter(matches).length,0);count=Math.max(0,num(demand.count)-allocated)+existing;notes.push('استُخدم احتياج المادة والفصل المسجل مسبقًا.');}
+     else if(existing)ask('count',r.name+' لديها '+existing+' حصة من '+subject+' لهذا الفصل بالفعل. ما الإجمالي المطلوب؟ لن أكرر الحصص الموجودة.');
+     else {const used=r.slots.reduce((n,t)=>n+(t?(input.lessonWeight?input.lessonWeight(t):1):0),0);if(Number.isInteger(r.weeklyQuota)&&r.weeklyQuota-used===1){count=1;notes.push('لدى '+r.name+' حصة واحدة متبقية من نصابها المسجل؛ اقتُرحت لهذا الفصل للمراجعة.');}else ask('count','كم حصة من '+subject+' تريدين لـ'+r.name+' في الفصل '+className+'؟ اكتبي العدد فقط، أو حددي يومًا وحصة.');}}
+    if(!count||count<1)ask('count','لا يوجد احتياج ناقص محدد لهذا الفصل. اكتبي إجمالي الحصص الذي تريدينه، أو اكتبي طلبًا جديدًا.');
+    if(fixed!==undefined&&count!==1)ask('count','الموعد المحدد يمثل حصة واحدة. اكتبي ١ لهذا الموعد، أو اكتبي طلب توزيع جديد دون موعد لعدة حصص.');p[4]=String(count);
+    const key=norm(className).replace(/\s/g,''),present=classes.find(c=>norm(c).replace(/\s/g,'')===key);
+    if(!present){
+     if(input.allowScope&&!input.allowScope('daily'))throw Error('يلزم تصريح الفصول / الجدول اليومي لإنشاء الفصل، مع تصريح الجدول لتوزيع الحصة.');
+     const malformed=classes.map((label,i)=>{try{const intent=language.parse('أضف فصل '+label,{rows,subjects,classes,admins});if(intent&&norm(intent[0])==='اسناد فصل'&&norm(intent[1]).replace(/\s/g,'')===key&&teacher(intent[2])===index)return {label,i,linked:input.rows.some(t=>t.slots.some(text=>norm(text).includes(norm(label))))};}catch{}return null;}).filter(Boolean);
+     if(malformed.length>1)throw Error('يوجد أكثر من اسم فصل يحمل هذا الرمز واسم المعلمة. راجعي أسماء الفصول المتشابهة قبل الإسناد.');
+     if(malformed.some(c=>c.linked))throw Error('اسم الفصل السابق يتضمن اسم المعلمة وله حصص مرتبطة. صححي اسمه من تعديل الفصل أولًا؛ لم تُحذف أو تُنقل أي حصة.');
+     if(malformed.length===1){const old=malformed[0];classes[old.i]=className;demands.forEach(d=>{if(norm(d.className)===norm(old.label))d.className=className;});changes.push('تصحيح اسم الفصل من «'+old.label+'» إلى «'+className+'» وفصل اسم المعلمة عن اسم الفصل.');}
+     else add(classes,className,'فصل');
+    }else className=present;
+    revealClass=className;
+    if(fixed!==undefined){if(matches(r.slots[fixed]))notes.push('الحصة موجودة بالفعل في الموعد المحدد؛ لم أكررها.');else rules.lessons.push({teacher:index,subject,className,count:1,fixed});}
+    else if(count>existing)rules.lessons.push({teacher:index,subject,className,count:count-existing});
+    else if(count<existing)throw Error('الموجود لدى المعلمة '+existing+' حصة، وهو أكثر من الإجمالي المطلوب. لم أحذف أي حصة؛ استخدمي طلب تعديل أو حذف واضحًا.');
+    else notes.push('إجمالي حصص المعلمة لهذا الفصل يحقق الطلب بالفعل؛ لا توجد إضافة مكررة.');
+    if(rules.lessons.some(l=>l.teacher===index&&norm(l.className)===norm(className)))changes.push('إسناد '+subject+' للفصل '+className+' إلى '+r.name+(fixed!==undefined?' — '+p[5]+'، الحصة '+p[6]:' — الإجمالي المطلوب '+count+' حصة.'));
+   }else if(op==='تتابع القسم'&&p.length===2){const indices=departmentTeachers(p[1]);rules.contiguousTeachers=[...new Set(rules.contiguousTeachers.concat(indices))];changes.push('تتابع حصص كل معلمة في قسم '+p[1]+' داخل اليوم نفسه.');
    }else if(op==='الغاء قواعد'&&p.length===2){const index=teacher(p[1]);rules.blocks=rules.blocks.filter(r=>r.teacher!==index);rules.limits=rules.limits.filter(r=>r.teacher!==index);rules.contiguousTeachers=rules.contiguousTeachers.filter(i=>i!==index);changes.push('إلغاء قواعد المنع والحد والتتابع للمعلمة '+rows[index].name);
    }else if(op==='تفريغ الجدول'&&p.length===1){
     if(rows.some(r=>(r.fixedSlots||[]).some(pin=>r.slots[pin.slot]===pin.text)))throw Error('الجدول يتضمن حصصًا مثبتة؛ ألغِ تثبيتها صراحةً قبل التفريغ');
@@ -156,10 +193,10 @@ function plan(input){
   transfers.push({teachers:candidates,subject:parts[0],className:parts[1],count:1,fixed:slot});rows[i].slots[slot]='';
  }
  rules.flexLessons.push(...transfers);
- if(errors.length)return {ok:false,errors};
+ if(errors.length)return {ok:false,errors,...(errors.length===1&&clarification?{clarification}:{})};
  const identity=i=>({name:rows[i].name,...(rows[i].staffId||rows[i].id?{staffId:rows[i].staffId||rows[i].id}:{})});
  const savedRules={blocks:rules.blocks.map(({teacher,...r})=>({...r,...identity(teacher)})),limits:rules.limits.map(({teacher,...r})=>({...r,...identity(teacher)})),contiguous:rules.contiguousTeachers.map(identity)};
- return {ok:true,rows,sourceIndexes,admins,adminSourceIndexes,subjects,classes,demands,rules,changes,notes,savedRules,conversation};
+ return {ok:true,rows,sourceIndexes,admins,adminSourceIndexes,subjects,classes,demands,rules,changes,notes,savedRules,conversation,reviewRequired,revealClass};
 }
 const api={plan};if(typeof module==='object'&&module.exports)module.exports=api;else root.DQPlanner=api;
 })(typeof window==='object'?window:globalThis);

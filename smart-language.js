@@ -40,6 +40,20 @@
    if(fields[numericIndex])fields[numericIndex]=number(fields[numericIndex])??fields[numericIndex];return fields;
   }
   if(new RegExp('^'+add+'\\s+(?:ال)?(?:معلمات|إداريات|اداريات|أسماء|اسماء|هذه|هذي)(?:\\s|$)').test(line))throw Error('لإضافة مجموعة أسماء، أرفقي الكشف أولًا أو اكتبي كل موظفة باسمها في سطر مستقل.');
+  if((m=line.match(new RegExp('^'+add+'\\s+(?:ال)?(?:فصل|صف)\\s+(.+?)\\s+(?:للمعلم[ةه]|للمدرس[ةه]|لـ?\\s*المعلم[ةه])(?:\\s+(.*))?$')))){
+   const classText=clean(m[1]),compact=engine.norm(classText).replace(/\s/g,''),className=/^\d+[مت]\d*$/.test(compact)?compact:classText;
+   let tail=clean(m[2]||''),day='',period='',subject='',count='',match;
+   const days='(?:الأحد|الاحد|الإثنين|الاثنين|الإثنين|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس)';
+   const ps='(?:الأولى|الاولي|الاولى|الأولي|الأول|الاول|الثانية|الثانيه|الثاني|الثالثة|الثالثه|الثالث|الرابعة|الرابعه|الرابع|[1-4١-٤])';
+   const dayMatches=[...tail.matchAll(new RegExp('(?:^|\\s)يوم\\s+('+days+')(?=\\s|$)','g'))],periodMatches=[...tail.matchAll(new RegExp('(?:^|\\s)(?:الحصة|الحصه)\\s+('+ps+')(?=\\s|$)','g'))];
+   if(dayMatches.length>1||periodMatches.length>1)throw Error('حددي يومًا وحصة واحدة لهذا الطلب.');
+   if(dayMatches.length){day=dayMatches[0][1];tail=tail.replace(dayMatches[0][0],' ').trim();}
+   if(periodMatches.length){period=periodMatches[0][1];tail=tail.replace(periodMatches[0][0],' ').trim();}
+   const amount=splitCount(tail);if(amount){count=amount.count;tail=amount.text;}
+   if((match=tail.match(/\s+(?:مادة|المادة|بمادة|بماده)\s+(.+)$/))){subject=clean(match[1]);tail=tail.slice(0,match.index).trim();}
+   if(!count){const amount=splitCount(tail);if(amount){count=amount.count;tail=amount.text;}}
+   return ['إسناد فصل',className,clean(tail),subject,count,day,period];
+  }
   if(new RegExp('^'+add+'\\s+(?:ال)?(?:فصل|صف|ماد[ةه])$').test(line))throw Error('ما اسم الفصل أو المادة التي تريدين إضافتها؟');
   if(new RegExp('^'+add+'\\s+(?:ال)?[إا]داري[ةه]$').test(line))throw Error('ما اسم الإدارية التي تريدين إضافتها؟');
   if(new RegExp('^'+add+'\\s+(?:ال)?معلم[ةه]$').test(line))throw Error('ما اسم المعلمة التي تريدين إضافتها؟');
@@ -80,5 +94,5 @@
   }
   return null;
  }
- const api={parse,splitCommands,number,norm,canonical};if(typeof module==='object'&&module.exports)module.exports=api;else root.DQLanguage=api;
+ const api={parse,splitCommands,splitCount,number,norm,canonical};if(typeof module==='object'&&module.exports)module.exports=api;else root.DQLanguage=api;
 })(typeof window==='object'?window:globalThis);
