@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=DQMC.escape;
 let state=null,selectedGov=null,accountContext=null,accounts=[],editingVersion=null,busy=false,governorateLogoValue='';
-const scopes={schedule:'الجدول الدراسي',daily:'الجدول اليومي',teachers:'المعلمات',admins:'الإداريات',subjects:'المواد',reserve:'الاحتياط',staffMovement:'حركة الدوام',leaves:'حصر الإجازات',leaveLedger:'ملخص الإجازات'};
+const scopes={schedule:'الجدول الدراسي',daily:'الجدول اليومي',teachers:'المعلمات',admins:'الإداريات',subjects:'المواد',reserve:'الاحتياط',staffMovement:'حركة الدوام',leaveLedger:'ملخص الإجازات'};
 const labels={general:'الإدارة العامة',governor:'إدارة المحافظة',center:'المركز'};
 function notice(message,error=false){$('notice').textContent=message;$('notice').className=error?'error':'ok'}
 async function run(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn()}catch(e){
