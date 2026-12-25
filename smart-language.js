@@ -18,6 +18,15 @@
  function splitCount(text){const tokens=text.trim().split(/\s+/);for(let n=Math.min(5,tokens.length-1);n>0;n--){const count=number(tokens.slice(-n).join(' '));if(count!==null)return {text:tokens.slice(0,-n).join(' ').replace(/\s+(?:بعدد|عدد|بنصاب)$/,'').trim(),count}}return null}
  function parse(raw,context={}){
   let line=String(raw).trim().replace(/[.!؟?]+$/,'').replace(/^(?:(?:لو سمحت|لو سمحتي|من فضلك|ممكن|رجاء|أبيك|ابيك|أريد|اريد|أبي|ابي|أبغى|ابغى)\s+)+/,'');let m;
+  const contextPerson=context.conversation;
+  if((m=line.match(/^(?:خل|خلي|اجعل|خليها|حدد|حددي)\s+(?:نصابها|نصاب المعلمة|نصاب الادارية|نصاب الإدارية)\s+(.+)$/))|| (m=line.match(/^نصابها\s+(.+)$/))){
+   if(!contextPerson||contextPerson.kind!=='teachers')throw Error('أي معلمة تقصدين؟ اكتبي اسمها مع النصاب أولًا.');
+   const count=number(m[1]);if(count===null)throw Error('كم حصة نصابها أسبوعيًا؟');return ['نصاب',contextPerson.name,count];
+  }
+  if((m=line.match(/^(?:لا تعطِ?|لا تعطي|لا تعطين|امنع|امنعي)\s+(?:المعلمة\s+)?(.+?)\s+الحصة\s+(.+?)\s+يوم\s+(.+)$/)))return ['منع',clean(m[1]),clean(m[3]),clean(m[2])];
+  if((m=line.match(/^(?:اجعل|خلي|خل)\s+حصص\s+قسم\s+(.+?)\s+متتالية$/)))return ['تتابع القسم',clean(m[1])];
+  if((m=line.match(/^(?:ألغ|الغ|الغي|ألغِ)\s+(?:منع|قواعد|قيود)\s+(?:المعلمة\s+)?(.+)$/)))return ['إلغاء قواعد',clean(m[1])];
+  if(/^(?:وزع|وزعي|رتب|رتبي)\s+(?:بقية\s+)?(?:الحصص الدراسية|الجدول|جدول الحصص|حصص الجدول)(?:\s+حسب التخصص والنصاب)?$/.test(line))return ['توزيع الاحتياج'];
   if(line.includes('|'))return null;
   line=line.replace(/[،,;؛/]+$/,'').trim();
   const fields=line.split(/\s+[-–—](?:\s+|$)|\s*[,،/:;؛]\s*/).map(clean);
@@ -30,6 +39,7 @@
    const numericIndex=fields[0]==='إضافة معلمة'?3:['نصاب','نصاب القسم','نصاب قسم'].includes(fields[0])?2:['احتياج','توزيع تلقائي'].includes(fields[0])?3:fields[0]==='وزع'?4:-1;
    if(fields[numericIndex])fields[numericIndex]=number(fields[numericIndex])??fields[numericIndex];return fields;
   }
+  if(new RegExp('^'+add+'\\s+(?:ال)?(?:معلمات|إداريات|اداريات|أسماء|اسماء|هذه|هذي)(?:\\s|$)').test(line))throw Error('لإضافة مجموعة أسماء، أرفقي الكشف أولًا أو اكتبي كل موظفة باسمها في سطر مستقل.');
   if(new RegExp('^'+add+'\\s+(?:ال)?(?:فصل|صف|ماد[ةه])$').test(line))throw Error('ما اسم الفصل أو المادة التي تريدين إضافتها؟');
   if(new RegExp('^'+add+'\\s+(?:ال)?[إا]داري[ةه]$').test(line))throw Error('ما اسم الإدارية التي تريدين إضافتها؟');
   if(new RegExp('^'+add+'\\s+(?:ال)?معلم[ةه]$').test(line))throw Error('ما اسم المعلمة التي تريدين إضافتها؟');
@@ -43,7 +53,7 @@
    if(/«.*».*تخصصها.*«/.test(line))return null;
    let rest=m[1].replace(/^(?:اسمها|باسم|الاسم)\s+/,''),quota,dept='',match;
    if((match=rest.match(/(?:\s+|[,،/]\s*)و?(?:نصابها|نصاب|النصاب|بنصاب)\s*[:=]?\s*(.+)$/))){quota=number(match[1]);if(quota===null)throw Error('كم حصة نصاب المعلمة أسبوعيًا؟ اكتبي عددًا من صفر إلى ٢٠.');rest=rest.slice(0,match.index).trim()}
-   if((match=rest.match(/(?:\s+|[,،/]\s*)و?(?:قسمها|تخصصها|قسم|تخصص|القسم|التخصص)\s*[:=]?\s*(.+)$/))){dept=clean(match[1]);rest=rest.slice(0,match.index).trim()}
+   if((match=rest.match(/(?:\s+|[,،/]\s*)و?(?:في\s+)?(?:قسمها|تخصصها|قسم|تخصص|القسم|التخصص)\s*[:=]?\s*(.+)$/))){dept=clean(match[1]);rest=rest.slice(0,match.index).trim()}
    if(!dept&&quota===undefined&&!/[,،/]/.test(rest)){const item=splitCount(rest);if(item){const labels=[...(context.subjects||[]).map(v=>typeof v==='string'?v:v.name),...(context.rows||[]).map(r=>r.dept)].filter(Boolean);const candidates=labels.flatMap(label=>{const base=norm(label).replace(/\s+(الكريم|الشريف|النبويه)$/,'').replace(/^ال/,'');return [label,base,'ال'+base,...(base==='حديث'?['الحديث الشريف','حديث شريف']:base==='قران'?['القرآن الكريم','قرآن كريم']:[])].map(alias=>({label,alias}))}).filter(x=>norm(item.text).endsWith(' '+norm(x.alias))).sort((a,b)=>b.alias.split(/\s+/).length-a.alias.split(/\s+/).length);if(candidates.length){const found=candidates[0];rest=item.text.split(/\s+/).slice(0,-found.alias.split(/\s+/).length).join(' ');dept=found.label;quota=item.count}}}
    const parts=rest.split(/\s*[,،/]\s*/).map(clean);
    if(parts.length>1){if(parts.length>3)throw Error('لم أميّز بيانات المعلمة. اكتبي الاسم، ثم القسم، ثم النصاب إن رغبتِ.');rest=parts[0];dept=dept||parts[1]||'';if(parts[2]&&!quota){quota=number(parts[2]);if(quota===null)throw Error('ما نصاب المعلمة بالأرقام؟')}}
@@ -55,7 +65,7 @@
    if(/^(?:فصل|صف|مادة|ماده)\s/.test(m[1]))return null;
    return [/^(?:المعلمة|معلمة|معلمه)\s/.test(line.replace(new RegExp('^'+del+'\\s+'),''))?'حذف معلمة':'حذف موظفة',clean(m[1].replace(/^(?:الموظفة|موظفة)\s+/,''))];
   }
-  if((m=line.match(/^(?:(?:حدد|حددي|خلي|اجعل)\s+)?نصاب\s+(.+)$/))){const item=splitCount(m[1]);if(item){let name=clean(item.text.replace(/^(?:المعلمة|معلمة)\s+/,''));const dept=name.replace(/^(?:القسم|قسم|معلمات قسم|معلمات)\s+/,''),isDept=dept!==name||(context.rows||[]).some(r=>norm(String(r.dept||'').replace(/^قسم\s+/,''))===norm(dept));return [isDept?'نصاب القسم':'نصاب',isDept?dept:name,item.count]}}
+  if((m=line.match(/^(?:(?:حدد|حددي|خلي|خل|اجعل)\s+)?نصاب\s+(.+)$/))){const item=splitCount(m[1]);if(item){let name=clean(item.text.replace(/^(?:المعلمة|معلمة)\s+/,''));const dept=name.replace(/^(?:القسم|قسم|معلمات قسم|معلمات)\s+/,''),isDept=dept!==name||(context.rows||[]).some(r=>norm(String(r.dept||'').replace(/^قسم\s+/,''))===norm(dept));return [isDept?'نصاب القسم':'نصاب',isDept?dept:name,item.count]}}
   if((m=line.match(/^(.+?)\s+نصاب(?:ها|ه)?\s+(.+)$/))){const n=number(m[2]);if(n!==null){const name=m[1].replace(/^(?:القسم|قسم)\s+/,''),dept=name!==m[1]||(context.rows||[]).some(r=>norm(r.dept)===norm(name));return [dept?'نصاب القسم':'نصاب',name,n]}}
   if((m=line.match(/^(?:غير|غيّر|عدل|عدّل)\s+تخصص\s+(?:المعلمة\s+)?(.+?)\s+(?:إلى|الى)\s+(.+)$/)))return ['تخصص',clean(m[1]),clean(m[2])];
   if((m=line.match(/^(?:ثبت|ثبتي)\s+حصص\s+(?:المعلمة\s+)?(.+)$/)))return ['تثبيت معلمة',clean(m[1])];

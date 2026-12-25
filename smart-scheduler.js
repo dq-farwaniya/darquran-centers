@@ -1,6 +1,6 @@
 (function(){'use strict';
- const escape=window.DQMC?.escape||esc;let preview=null,dialog,pending=null;
- const can=()=>role()==='admin'||(role()==='edit'&&['schedule','teachers','admins','subjects','daily'].some(hasScope2026));
+ const escape=window.DQMC?.escape||esc;let preview=null,dialog,pending=null,conversation=null,conversationOwner='';
+ const can=()=>role()==='admin'||(role()==='edit'&&['schedule','teachers','admins','subjects','daily','reserve','staffMovement','leaveLedger'].some(hasScope2026));
  const UNDO_KEY='dq_smart_undo_20261225';
  const comparable=v=>Array.isArray(v)?v.map(comparable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).filter(k=>!['n','movementAutoProvision20261018'].includes(k)).sort().map(k=>[k,comparable(v[k])])):v;
  const stable=v=>JSON.stringify(comparable(v));
@@ -16,7 +16,7 @@
   if(!can())return alert('لا تتوفر صلاحية تنفيذ هذا الطلب.');
   if(!window.dqRequirePersistence20261029?.())return;
 
-  preview=null;pending=null;
+  preview=null;pending=null;if(conversationOwner!==String(currentAccount()?.id||currentAccount()?.name||'')){conversation=null;conversationOwner=String(currentAccount()?.id||currentAccount()?.name||'');}
   if(!dialog){dialog=document.createElement('dialog');dialog.id='dqSmartDialog';dialog.className='no-print';dialog.innerHTML=`<style>#dqSmartDialog{width:min(1000px,96vw);max-width:1000px;max-height:92vh;border:0;border-radius:18px;padding:24px;font:15px Tahoma;direction:rtl;color:#172b4b}#dqSmartDialog::backdrop{background:#071832bb}#dqSmartDialog label{display:block;margin:12px 0}#dqSmartDialog textarea{width:100%;min-height:145px;font:15px/2 Tahoma}#dqSmartDialog .smart-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}#dqSmartDialog input,#dqSmartDialog select{width:100%;padding:10px;font:inherit}#dqSmartDialog input[type=checkbox]{width:auto}#dqSmartDialog .smart-actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}#dqSmartDialog button{padding:12px;min-height:44px;font:inherit;cursor:pointer}#dqSmartDialog table{width:100%;border-collapse:collapse}#dqSmartDialog td,#dqSmartDialog th{border:1px solid #ccd4e2;padding:8px}#dqSmartDialog #smartError{color:#a22536;white-space:pre-wrap;line-height:1.8}#dqSmartDialog summary{cursor:pointer}#dqSmartDialog #smartResult{max-height:300px;overflow:auto}</style>
   <h2>العقل الذكي — اكتبي طلبك</h2><p>مثال: أضف معلمة سارة نواف، قسم الحديث، نصابها حصة واحدة. أو: أضف إدارية مريم أحمد. أو: أضف فصل 5م1. أو: احذف المعلمة سارة نواف.</p>
   <label>ماذا تريدين؟<textarea id="smartCommands" placeholder="اكتبي طلبك بطريقتك. لا تحتاجين ملء القوائم أو اختيار فصل لإضافة موظفة."></textarea></label>
@@ -51,26 +51,26 @@
    dialog.querySelector('#smartAddLesson').onclick=()=>lesson(false);dialog.querySelector('#smartAddFixed').onclick=()=>lesson(true);
    dialog.querySelector('#smartAddBlock').onclick=()=>{const v=get();add('منع | '+v.teacher+' | '+v.day+' | '+v.period)};
    dialog.querySelector('#smartAddLimit').onclick=()=>add('حد يومي | '+get().teacher+' | '+dialog.querySelector('#smartLimit').value);
-   dialog.querySelector('#smartRun').onclick=()=>{compute();if(preview)apply()};
+   dialog.querySelector('#smartRun').onclick=()=>{compute();if(preview&&!preview.office&&!preview.requiresConfirmation)apply()};
    dialog.querySelector('#smartUndo').onclick=undoLast;
    dialog.querySelector('#smartPreview').onclick=compute;
    dialog.querySelector('#smartApply').onclick=apply;
-   dialog.addEventListener('close',()=>{preview=null});
+   dialog.addEventListener('close',()=>{preview=null;window.DQAssistant?.closed()});window.DQAssistant?.attach(dialog,bridge);
   }
   const options=(values)=>values.map(v=>`<option value="${escape(v)}">${escape(v)}</option>`).join('');
-  dialog.querySelector('#smartTeacher').innerHTML=options(rows.map(r=>r.name));
-  dialog.querySelector('#smartQuotaDepartment').innerHTML=options([...new Set(rows.map(r=>String(r.dept||'').trim()).filter(Boolean))]);
-  dialog.querySelector('#smartSubjects').innerHTML=options(subjects.map(x=>typeof x==='string'?x:x.name).filter(Boolean));
-  dialog.querySelector('#smartClass').innerHTML=options((window.dailyClassDefinitions20261028?.()||[]).filter(c=>c.key!=='courses').map(c=>c.label));
+  dialog.querySelector('#smartTeacher').innerHTML=options((allowed('teachers')||allowed('schedule')?rows:[]).map(r=>r.name));
+  dialog.querySelector('#smartQuotaDepartment').innerHTML=options([...new Set((allowed('teachers')||allowed('schedule')?rows:[]).map(r=>String(r.dept||'').trim()).filter(Boolean))]);
+  dialog.querySelector('#smartSubjects').innerHTML=options((allowed('subjects')||allowed('schedule')?subjects:[]).map(x=>typeof x==='string'?x:x.name).filter(Boolean));
+  dialog.querySelector('#smartClass').innerHTML=options((allowed('daily')||allowed('schedule')?(window.dailyClassDefinitions20261028?.()||[]):[]).filter(c=>c.key!=='courses').map(c=>c.label));
   dialog.querySelector('#smartDay').innerHTML='<option value="الكل">كل الأيام</option>'+options(DAYS);
   dialog.querySelector('#smartPeriod').innerHTML='<option value="الكل">كل الحصص</option>'+options(PERIODS);
-  invalidate();dialog.querySelector('#smartAdvanced').open=false;dialog.querySelector('#smartUndo').disabled=!localStorage.getItem(UNDO_KEY);dialog.showModal();dialog.querySelector('#smartCommands').focus();
+  invalidate();window.DQAssistant?.opened();dialog.querySelector('#smartAdvanced').open=false;dialog.querySelector('#smartAdvanced').hidden=!['schedule','teachers','subjects','daily'].some(allowed);dialog.querySelector('#smartUndo').disabled=!localStorage.getItem(UNDO_KEY);dialog.showModal();dialog.querySelector('#smartCommands').focus();
  }
  function error(message){dialog.querySelector('#smartError').textContent=message}
  function invalidate(){preview=null;if(!dialog)return;dialog.querySelector('#smartApply').disabled=true;dialog.querySelector('#smartResult').replaceChildren();error(pending?.message||'')}
  function ruleSnapshot(){return JSON.stringify([dialog.querySelector('#smartCommands').value,dialog.querySelector('#smartRearrange').checked])}
  function compute(){invalidate();if(!can()||!window.dqRequirePersistence20261029?.())return;
-  let commands=dialog.querySelector('#smartCommands').value;const rearrange=dialog.querySelector('#smartRearrange').checked;
+  let commands=dialog.querySelector('#smartCommands').value;if(window.DQAssistant?.handle(commands))return;const rearrange=dialog.querySelector('#smartRearrange').checked;
   if(pending){
    if(!commands.trim())return error(pending.message);
    if(!/^(?:أضف|اضف|أضيف|اضيف|ضيف|سجل|احذف|احذفي|حذف|امسح|شيل|نصاب|حدد|خلي|وزع|توزيع|احتياج|اختيار|إضافة|اضافة|تفريغ|تثبيت|إلغاء|إعادة|غير|عدل)\s/.test(commands.trim())&&!commands.includes('\n')){
@@ -82,12 +82,13 @@
   }
   const settingsKey='darquran_schedule_settings_20261029_v1',settings=JSON.parse(localStorage.getItem(settingsKey)||'[]'),demandRecord=settings.find(x=>x.id==='smart-requirements-20261224');
   const classKey=window.dailyClassStorageKey20261028,priorClasses=JSON.parse(localStorage.getItem(classKey)||'[]');
-  const parsed=DQPlanner.plan({commands,rows,admins,subjects,allowScope:scope=>role()==='admin'||hasScope2026(scope),classes:priorClasses,demands:demandRecord?.demands||[],lessonInfo,formatLesson,matchesLesson:(text,subject,className,labels)=>{const info=lessonInfo(text,labels);return !!info&&subjectKey(info.subject)===subjectKey(subject)&&DQSmart.norm(info.className)===DQSmart.norm(className)},isLocked:protectedLesson});if(!parsed.ok){
+  const parsed=DQPlanner.plan({commands,rows,admins,subjects,conversation,savedRules:settings.find(x=>x.id==='smart-rules-20261225')?.rules||{},allowScope:scope=>role()==='admin'||hasScope2026(scope),classes:priorClasses,demands:demandRecord?.demands||[],lessonInfo,formatLesson,matchesLesson:(text,subject,className,labels)=>{const info=lessonInfo(text,labels);return !!info&&subjectKey(info.subject)===subjectKey(subject)&&DQSmart.norm(info.className)===DQSmart.norm(className)},isLocked:protectedLesson});if(!parsed.ok){
    const message=parsed.errors.join('\n'),first=parsed.errors[0]||'',match=first.match(/^السطر (\d+):/),index=match?Number(match[1])-1:0,line=DQLanguage.splitCommands(commands)[index]||'';
    const bareAdd=/^(?:أضف|اضف|أضيف|اضيف|ضيف|سجل|إضافة|اضافة)\s+(?:ال)?(?:معلم[ةه]|[إا]داري[ةه]|فصل|صف|ماد[ةه])$/.test(line.trim());
-   if(parsed.errors.length===1&&bareAdd&&/اسم/.test(message))pending={original:commands,index,message};
+   if(parsed.errors.length===1&&/أي معلمة تقصدين/.test(message)&&/نصابها/.test(line)){const count=DQLanguage.number(line.replace(/^.*نصابها\s+/,''));if(count!==null)pending={original:commands,index,message,parts:['نصاب','',count]};}
+   else if(parsed.errors.length===1&&bareAdd&&/اسم/.test(message))pending={original:commands,index,message};
    else if(parsed.errors.length===1&&/أي معلمة|أي إدارية|الاسم يحتمل أكثر/.test(message)){
-    const parts=DQLanguage.parse(line,{rows,admins,subjects})||line.split('|').map(t=>t.trim());
+    let parts;try{parts=DQLanguage.parse(line,{rows,admins,subjects,conversation});}catch{}parts=parts||line.split('|').map(t=>t.trim());
     if(parts?.length>=2)pending={original:commands,index,message,parts};
    }
    if(pending){dialog.querySelector('#smartCommands').value='';dialog.querySelector('#smartCommands').placeholder='اكتبي الاسم المقصود هنا، أو اكتبي طلبًا جديدًا.';}
@@ -97,28 +98,29 @@
   const before=fingerprint(),localBefore=localStorage.getItem(ROWS_KEY),source=JSON.parse(before),center=window.DQ_CENTER?.id;
   const extraBefore=JSON.stringify([subjects,admins,localStorage.getItem(ADMINS_KEY),localStorage.getItem(SUBJECTS_KEY),localStorage.getItem(classKey),localStorage.getItem(settingsKey)]);
   const keys=value=>{const suffix=String(value).split(/\s+—\s+/).pop();const exact=parsed.classes.find(c=>DQSmart.norm(c)===DQSmart.norm(suffix));return exact?[DQSmart.norm(exact).replace(/\s/g,'')]: (window.scheduleClassMatches20261028?.(value,parsed.classes)||[]).filter(c=>c.key!=='courses').map(c=>c.key)};
-  const scheduling=rearrange||parsed.rules.lessons.length||parsed.rules.flexLessons.length||parsed.rules.blocks.length||parsed.rules.limits.length||parsed.rows.some((r,i)=>JSON.stringify(r.fixedSlots||[])!==JSON.stringify(source[parsed.sourceIndexes[i]]?.fixedSlots||[]))||parsed.rows.some((r,i)=>JSON.stringify(r.slots)!==JSON.stringify(source[parsed.sourceIndexes[i]]?.slots||Array(20).fill('')));
+  const scheduling=rearrange||parsed.rules.lessons.length||parsed.rules.flexLessons.length||parsed.rows.some((r,i)=>JSON.stringify(r.fixedSlots||[])!==JSON.stringify(source[parsed.sourceIndexes[i]]?.fixedSlots||[]))||parsed.rows.some((r,i)=>JSON.stringify(r.slots)!==JSON.stringify(source[parsed.sourceIndexes[i]]?.slots||Array(20).fill('')));
   if(scheduling){const unknown=[];for(const row of parsed.rows)for(const text of row.slots){if(text&&isCountedLesson2026(text)&&!keys(text).length&&(/(?:[0-9٠-٩۰-۹]+)\s*[مت]/.test(text)||!protectedLesson(text)))unknown.push(row.name+': '+text)}if(unknown.length)return error('لا يمكن تأكيد منع التعارض قبل تعريف فصول هذه الحصص. أضيفي الفصول بأسمائها أو رموزها أولًا:\n'+[...new Set(unknown)].slice(0,12).join('\n'));}
   const options={formatLesson:(subject,className)=>formatLesson(subject,className,parsed.classes),rows:parsed.rows,rules:parsed.rules,rearrange,classKeys:keys,isLocked:protectedLesson,lessonWeight:value=>dqTotal20261105({slots:[value]})};
-  const quotaChanged=parsed.rows.some((r,i)=>parsed.sourceIndexes[i]!==null&&r.weeklyQuota!==source[parsed.sourceIndexes[i]]?.weeklyQuota);const needsSolve=!!(scheduling||quotaChanged);
+  const rulesRequested=/توزيع|وزع|منع|حصص|حصة|تثبيت|متتالية|قواعد|تفريغ|نصاب/.test(commands);const ruleChanged=rulesRequested&&JSON.stringify(parsed.savedRules)!==JSON.stringify(settings.find(x=>x.id==='smart-rules-20261225')?.rules||{blocks:[],limits:[],contiguous:[]});const quotaChanged=parsed.rows.some((r,i)=>parsed.sourceIndexes[i]!==null&&r.weeklyQuota!==source[parsed.sourceIndexes[i]]?.weeklyQuota);const needsSolve=!!(scheduling||quotaChanged||ruleChanged);
   try{const result=needsSolve?DQSmart.solve(options):{ok:true,rows:JSON.parse(JSON.stringify(parsed.rows))};
    if(!result.ok)return error(result.message);
    result.changes=[];result.rows.forEach((r,i)=>r.slots.forEach((after,slot)=>{const before=source[parsed.sourceIndexes[i]]?.slots[slot]||'';if(before!==after)result.changes.push({teacher:i,slot,before,after})}));
    if(!result.changes.length&&!parsed.changes.length)return error('الجدول يحقق الشروط بالفعل؛ لا توجد تغييرات.');
-   preview={result,needsSolve,scheduling,before,localBefore,extraBefore,classKey,settingsKey,settings,parsed,options,center,rules:ruleSnapshot()};
-   error('فهمت طلبك. '+(needsSolve?'فُحص التوزيع والتعارض. ':'')+'عدد خانات الحصص المتغيرة: '+toArabicDigits2026(result.changes.length));
+   preview={result,needsSolve,rulesRequested,scheduling:scheduling||ruleChanged,before,localBefore,extraBefore,classKey,settingsKey,settings,parsed,options,center,rules:ruleSnapshot(),requiresConfirmation:result.changes.length>1||parsed.changes.length>1||/حذف|تفريغ/.test(parsed.changes.join(' '))};
+   window.DQAssistant?.note('preview',parsed.changes.length?'معاينة: '+parsed.changes.join('، '):'معاينة توزيع حصص',['schedule']);
+   error((preview.requiresConfirmation?'راجعي المقترح ثم اضغطي اعتماد المقترح للتأكيد. ':'فهمت طلبك. ')+(needsSolve?'فُحص التوزيع والتعارض. ':'')+'عدد خانات الحصص المتغيرة: '+toArabicDigits2026(result.changes.length));
    dialog.querySelector('#smartResult').innerHTML='<table><thead><tr><th>المعلمة</th><th>اليوم والحصة</th><th>قبل</th><th>بعد</th></tr></thead><tbody>'+result.changes.map(c=>'<tr><td>'+escape(parsed.rows[c.teacher].name)+'</td><td>'+escape(DAYS[c.slot>>2]+' — '+PERIODS[c.slot%4])+'</td><td>'+escape(c.before||'فارغة')+'</td><td>'+'<input data-smart-edit="'+c.teacher+':'+c.slot+'" aria-label="تعديل الحصة المقترحة" value="'+escape(c.after||'')+'">'+'</td></tr>').join('')+'</tbody></table>';
    const summary=document.createElement('p');summary.textContent=parsed.changes.concat(parsed.notes).join(' · ');dialog.querySelector('#smartResult').prepend(summary);
    dialog.querySelectorAll('[data-smart-edit]').forEach(el=>el.oninput=()=>{if(!preview)return;const [r,s]=el.dataset.smartEdit.split(':').map(Number);preview.result.rows[r].slots[s]=el.value.trim()});
    dialog.querySelector('#smartApply').disabled=false;
   }catch(e){error('تعذر إعداد المعاينة: '+e.message)}
  }
- function apply(){if(!preview)return;if(!can()||!window.dqRequirePersistence20261029?.())return;
+ function apply(){if(preview?.office)return applyOffice();if(!preview)return;if(!can()||!window.dqRequirePersistence20261029?.())return;
   if(fingerprint()!==preview.before||localStorage.getItem(ROWS_KEY)!==preview.localBefore||window.DQ_CENTER?.id!==preview.center||ruleSnapshot()!==preview.rules||JSON.stringify([subjects,admins,localStorage.getItem(ADMINS_KEY),localStorage.getItem(SUBJECTS_KEY),localStorage.getItem(preview.classKey),localStorage.getItem(preview.settingsKey)])!==preview.extraBefore){invalidate();return error('تغير الجدول أو الأوامر بعد المعاينة. أعيدي المعاينة قبل الاعتماد.');}
   const p=preview;
   for(let i=0;i<p.parsed.rows.length;i++)for(const pin of p.parsed.rows[i].fixedSlots||[])if(p.parsed.rows[i].slots[pin.slot]===pin.text&&p.result.rows[i].slots[pin.slot]!==pin.text)return error('التعديل المقترح غيّر حصة مثبتة. أعيدي المعاينة.');
   for(const lesson of p.parsed.rules.lessons.filter(l=>l.fixed!==undefined))if(p.result.rows[lesson.teacher].slots[lesson.fixed]!==p.options.formatLesson(lesson.subject,lesson.className))return error('التعديل المقترح غيّر حصة طلبتِ تثبيتها.');
-  const validation=p.needsSolve?DQSmart.solve({...p.options,rows:p.result.rows,rearrange:false,rules:{blocks:p.parsed.rules.blocks,limits:p.parsed.rules.limits}}):{ok:true};if(!validation.ok)return error(validation.message);
+  const validation=p.needsSolve?DQSmart.solve({...p.options,rows:p.result.rows,rearrange:false,rules:{blocks:p.parsed.rules.blocks,limits:p.parsed.rules.limits,contiguousTeachers:p.parsed.rules.contiguousTeachers}}):{ok:true};if(!validation.ok)return error(validation.message);
 
   const next=p.result.rows.map(r=>{const t=String(r.total??'').trim();return {...r,total:t&&!/^\d+$/.test(DQSmart.norm(t))?r.total:String(dqTotal20261105(r))}});
   try{
@@ -127,14 +129,15 @@
    const saved=next.map((r,i)=>p.parsed.sourceIndexes[i]===null?newMovementStaff20261018(r,'معلمة'):r);
    const adminChanged=JSON.stringify(admins)!==JSON.stringify(p.parsed.admins);const savedAdmins=p.parsed.admins.map((a,i)=>p.parsed.adminSourceIndexes[i]===null?newMovementStaff20261018(a,'إدارية'):a);
    const updates={};if(teacherChanged)updates[ROWS_KEY]=saved;if(adminChanged)updates[ADMINS_KEY]=savedAdmins;if(JSON.stringify(subjects)!==JSON.stringify(p.parsed.subjects))updates[SUBJECTS_KEY]=p.parsed.subjects;if(JSON.stringify(JSON.parse(localStorage.getItem(p.classKey)||'[]'))!==JSON.stringify(p.parsed.classes))updates[p.classKey]=p.parsed.classes;
-   if(JSON.stringify(p.settings.find(x=>x.id==='smart-requirements-20261224')?.demands||[])!==JSON.stringify(p.parsed.demands))updates[p.settingsKey]=[...p.settings.filter(x=>x.id!=='smart-requirements-20261224'),{id:'smart-requirements-20261224',demands:p.parsed.demands}];
+   const rulesChanged=p.rulesRequested&&JSON.stringify(p.settings.find(x=>x.id==='smart-rules-20261225')?.rules||{blocks:[],limits:[],contiguous:[]})!==JSON.stringify(p.parsed.savedRules);
+   if(rulesChanged||JSON.stringify(p.settings.find(x=>x.id==='smart-requirements-20261224')?.demands||[])!==JSON.stringify(p.parsed.demands))updates[p.settingsKey]=[...p.settings.filter(x=>!['smart-requirements-20261224','smart-rules-20261225'].includes(x.id)),{id:'smart-requirements-20261224',demands:p.parsed.demands},{id:'smart-rules-20261225',rules:p.parsed.savedRules}];
    if(!Object.keys(updates).length)return error('لا يوجد تغيير جديد؛ البيانات مطابقة للطلب.');
    const required={[p.settingsKey]:'schedule',[ROWS_KEY]:p.scheduling?'schedule':'teachers',[ADMINS_KEY]:'admins',[SUBJECTS_KEY]:'subjects',[p.classKey]:'daily'};
    if(role()!=='admin'&&Object.keys(updates).some(k=>!hasScope2026(required[k])))return error('لا تتوفر صلاحية تنفيذ أحد أجزاء الطلب.');
    if(teacherChanged&&role()!=='admin'&&JSON.stringify(saved.map(({slots,total,n,movementAutoProvision20261018,...r})=>r))!==JSON.stringify(JSON.parse(p.before).map(({slots,total,n,movementAutoProvision20261018,...r})=>r))&&!hasScope2026('teachers'))return error('إدارة المعلمات تحتاج صلاحية المعلمات.');
    const beforeUpdates=Object.fromEntries(Object.keys(updates).map(k=>[k,valueOf(k)]));
-   window.saveSchoolDataBatch20261028(updates);next.splice(0,next.length,...saved);subjects=p.parsed.subjects;
-   localStorage.setItem(UNDO_KEY,JSON.stringify({center:window.DQ_CENTER?.id,before:beforeUpdates,after:updates,required:Object.fromEntries(Object.keys(updates).map(k=>[k,required[k]]))}));
+   saveWithUndo(updates,beforeUpdates,Object.fromEntries(Object.keys(updates).map(k=>[k,required[k]])));next.splice(0,next.length,...saved);subjects=p.parsed.subjects;
+   conversation=p.parsed.conversation;window.DQAssistant?.note('saved',p.parsed.changes.join('، ')||'اعتماد توزيع الحصص',Object.values(required).filter((v,i,a)=>a.indexOf(v)===i));
 
    if(teacherChanged){rows=next;lastScheduleUndo2026=JSON.parse(p.before)}if(adminChanged)admins=savedAdmins;preview=null;dialog.close();renderAll();show(adminChanged&&!teacherChanged?'admins':'schedule');
    window.provisionNewMovementStaff20261018?.();window.forceCloudSync2026?.();install();alert('تم تنفيذ الطلب على هذا الجهاز. تابعي مؤشر تأكيد الحفظ السحابي. يمكنك استخدام «تراجع عن آخر طلب» عند الحاجة.');
@@ -142,18 +145,44 @@
  }
  function undoLast(){
   if(!can()||!window.dqRequirePersistence20261029?.())return;
-  try{const saved=JSON.parse(localStorage.getItem(UNDO_KEY)||'null');if(saved&&Object.keys(saved.before||{}).some(k=>![ROWS_KEY,ADMINS_KEY,SUBJECTS_KEY,window.dailyClassStorageKey20261028,'darquran_schedule_settings_20261029_v1'].includes(k)))return alert('بيانات التراجع غير صالحة.');if(!saved)return alert('لا يوجد طلب سابق للتراجع.');if(saved.center!==window.DQ_CENTER?.id)return alert('هذا التراجع يخص مركزًا آخر.');
-   if(role()!=='admin'&&Object.values(saved.required).some(scope=>!hasScope2026(scope)))return alert('لا تتوفر صلاحية التراجع عن هذا الطلب.');
+  try{const saved=JSON.parse(localStorage.getItem(UNDO_KEY)||'null');if(saved&&Object.keys(saved.before||{}).some(k=>![ROWS_KEY,ADMINS_KEY,SUBJECTS_KEY,window.dailyClassStorageKey20261028,'darquran_schedule_settings_20261029_v1','daily_reserve_2026'].includes(k)))return alert('بيانات التراجع غير صالحة.');if(!saved)return alert('لا يوجد طلب سابق للتراجع.');if(saved.center!==window.DQ_CENTER?.id)return alert('هذا التراجع يخص مركزًا آخر.');
+   if(role()!=='admin'&&[...Object.values(saved.required),...(saved.extra||[])].some(scope=>!hasScope2026(scope)))return alert('لا تتوفر صلاحية التراجع عن هذا الطلب.');
    if(Object.entries(saved.after).some(([key,value])=>stable(valueOf(key))!==stable(value)))return alert('تغيرت البيانات بعد الطلب. لم نستبدل التعديلات الجديدة؛ راجعيها قبل التراجع.');
-   window.saveSchoolDataBatch20261028(saved.before);if(saved.before[ROWS_KEY])rows=saved.before[ROWS_KEY];if(saved.before[ADMINS_KEY])admins=saved.before[ADMINS_KEY];if(saved.before[SUBJECTS_KEY])subjects=saved.before[SUBJECTS_KEY];localStorage.removeItem(UNDO_KEY);preview=null;if(dialog?.open)dialog.close();renderAll();window.forceCloudSync2026?.();install();alert('تم التراجع عن آخر طلب. تابعي تأكيد الحفظ السحابي.');
+   window.saveSchoolDataBatch20261028(saved.before);window.DQAssistant?.note('undo','تراجع عن آخر تنفيذ',Object.values(saved.required));if(saved.before[ROWS_KEY])rows=saved.before[ROWS_KEY];if(saved.before[ADMINS_KEY])admins=saved.before[ADMINS_KEY];if(saved.before[SUBJECTS_KEY])subjects=saved.before[SUBJECTS_KEY];if(saved.before.daily_reserve_2026)window.renderReserve2026?.();localStorage.removeItem(UNDO_KEY);preview=null;if(dialog?.open)dialog.close();renderAll();window.forceCloudSync2026?.();install();alert('تم التراجع عن آخر طلب. تابعي تأكيد الحفظ السحابي.');
   }catch(e){alert('تعذر التراجع: '+e.message)}
  }
  function install(){
+  let nav=document.getElementById('dqSmartNav20261225');if(!nav){nav=document.createElement('button');nav.id='dqSmartNav20261225';nav.textContent='العقل الذكي';nav.onclick=open;document.querySelector('nav')?.append(nav);}nav.hidden=!can();
+  let card=document.getElementById('dqSmartHome20261225');if(!card){card=document.createElement('div');card.id='dqSmartHome20261225';card.className='card no-print';card.tabIndex=0;card.setAttribute('role','button');card.onclick=open;card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};card.innerHTML='<div class="icon">✦</div><h3>العقل الذكي</h3><p>الطلبات واستيراد الأسماء والتوزيع والفحص.</p>';document.querySelector('#home .cards')?.append(card);}card.hidden=!can();
   for(const [id,section]of [['dqSmartOpen','schedule'],['dqSmartOpenTeachers','teachers'],['dqSmartOpenAdmins','admins']]){
    let button=document.getElementById(id);if(!button){button=document.createElement('button');button.id=id;button.className='action no-print';button.textContent='العقل الذكي — اكتبي طلبك';button.onclick=open;const target=section==='schedule'?document.querySelector('#schedule .schedule-toolbar'):document.querySelector('#'+section+' h2');if(section==='schedule')target?.append(button);else target?.after(button)}button.hidden=!can();
    let undo=document.getElementById(id+'Undo');if(!undo){undo=document.createElement('button');undo.id=id+'Undo';undo.className='no-print';undo.textContent='تراجع عن آخر طلب';undo.onclick=undoLast;button.after(undo)}undo.hidden=!can()||!localStorage.getItem(UNDO_KEY);
   }
  }
 
+
+ const scopeMap=()=>({[ROWS_KEY]:'teachers',[ADMINS_KEY]:'admins',[SUBJECTS_KEY]:'subjects',[window.dailyClassStorageKey20261028]:'daily',['darquran_schedule_settings_20261029_v1']:'schedule',daily_reserve_2026:'reserve'});
+ const allowed=scope=>can()&&(role()==='admin'||hasScope2026(scope));
+ function saveWithUndo(updates,before,required,extra=[]){const checkpoint='dq_smart_checkpoints_20261225',oldUndo=localStorage.getItem(UNDO_KEY),oldCheck=localStorage.getItem(checkpoint);try{rememberUndo(updates,before,required,extra);saveSchoolDataBatch20261028(updates);}catch(e){if(oldUndo===null)localStorage.removeItem(UNDO_KEY);else localStorage.setItem(UNDO_KEY,oldUndo);if(oldCheck===null)localStorage.removeItem(checkpoint);else localStorage.setItem(checkpoint,oldCheck);throw e;}}
+ function rememberUndo(updates,before,required,extra=[]){
+  const record={center:window.DQ_CENTER?.id,before,after:updates,required,extra};
+  // Persist the recovery snapshot before any data write; an exhausted browser quota stops the operation.
+  localStorage.setItem(UNDO_KEY,JSON.stringify(record));
+  if(Object.values(updates).some(a=>Array.isArray(a)&&a.length>1)){const key='dq_smart_checkpoints_20261225',prior=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([{at:new Date().toISOString(),...record},...prior].slice(0,3)));}
+ }
+ function stageOffice(spec){
+  if(!can()||!window.dqRequirePersistence20261029?.())return error('انتظري جاهزية الحفظ.');
+  const map=scopeMap(),keys=Object.keys(spec.updates);
+  if(!keys.length||keys.some(k=>!map[k]||!allowed(map[k]))||(spec.extra||[]).some(s=>!allowed(s)))return error('لا تتوفر صلاحية تنفيذ هذا الطلب.');
+  preview={office:true,spec,before:Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),account:currentAccount()?.id||currentAccount()?.name,center:window.DQ_CENTER?.id};dialog.querySelector('#smartApply').disabled=false;error('راجعي البيانات المقترحة، ثم اضغطي اعتماد المقترح لتأكيد الحفظ.');
+ }
+ function applyOffice(){
+  const p=preview,s=p.spec,map=scopeMap();if(!can()||!window.dqRequirePersistence20261029?.())return;
+  if(p.center!==window.DQ_CENTER?.id||p.account!==(currentAccount()?.id||currentAccount()?.name)||Object.entries(p.before).some(([k,v])=>localStorage.getItem(k)!==v))return error('تغيرت البيانات أو الحساب منذ المعاينة؛ أعيدي تجهيز المقترح.');
+  if(Object.keys(s.updates).some(k=>!map[k]||!allowed(map[k]))||(s.extra||[]).some(sc=>!allowed(sc)))return error('لا تتوفر الصلاحية المطلوبة.');
+  try{s.validate?.();const before=Object.fromEntries(Object.keys(s.updates).map(k=>[k,valueOf(k)])),required=Object.fromEntries(Object.keys(s.updates).map(k=>[k,map[k]]));saveWithUndo(s.updates,before,required,s.extra||[]);if(s.updates[ROWS_KEY])rows=s.updates[ROWS_KEY];if(s.updates[ADMINS_KEY])admins=s.updates[ADMINS_KEY];if(s.updates[ROWS_KEY]||s.updates[ADMINS_KEY]){const k=s.updates[ROWS_KEY]?ROWS_KEY:ADMINS_KEY,priorNames=new Set((before[k]||[]).map(x=>typeof x==='string'?x:x.name)),fresh=s.updates[k].filter(x=>!priorNames.has(x.name));conversation=fresh.length===1?{kind:k===ROWS_KEY?'teachers':'admins',name:fresh[0].name,staffId:fresh[0].staffId||fresh[0].id}:null;}if(s.updates[SUBJECTS_KEY])subjects=s.updates[SUBJECTS_KEY];window.DQAssistant?.note('saved',s.title,[...Object.values(required),...(s.extra||[])]);preview=null;renderAll();window.renderReserve2026?.();dialog.close();show(s.target||'schedule');window.provisionNewMovementStaff20261018?.();window.forceCloudSync2026?.();install();alert('تم اعتماد المقترح على هذا الجهاز. تابعي تأكيد الحفظ السحابي. يمكنك التراجع عن آخر تنفيذ.');}catch(e){error('تعذر اعتماد المقترح: '+e.message);}
+ }
+ const bridge={allowed,error,invalidate,clearStage:()=>{preview=null;},undo:undoLast,stage:stageOffice,get conversation(){return conversation;},get teacherKey(){return ROWS_KEY},get adminKey(){return ADMINS_KEY},newStaff:(x,kind)=>newMovementStaff20261018(x,kind),data(){const schedule=allowed('schedule'),teacher=allowed('teachers'),admin=allowed('admins'),reserve=allowed('reserve'),movement=allowed('staffMovement');return {center:window.DQ_CENTER?.id,account:currentAccount()?.id||currentAccount()?.name,rows:schedule||teacher?JSON.parse(JSON.stringify(rows)):[],admins:admin?JSON.parse(JSON.stringify(admins)):[],subjects:allowed('subjects')||schedule?JSON.parse(JSON.stringify(subjects)):[],classes:schedule||allowed('daily')?window.dailyClassDefinitions20261028().filter(c=>c.key!=='courses').map(c=>c.label):[],settings:schedule?valueOf('darquran_schedule_settings_20261029_v1'):[],assigned:reserve?valueOf('daily_reserve_2026'):[],history:reserve?valueOf('daily_reserve_archive_20261026'):[],movements:movement?movementEntries2026():[],date:movementNowKuwait2026().date};},weight:t=>dqTotal20261105({slots:[t]}),classKeys:t=>(window.scheduleClassMatches20261028?.(t)||[]).filter(c=>c.key!=='courses').map(c=>c.key),lessonInfo,formatLesson,matches:(t,sub,cl)=>{const l=lessonInfo(t,window.dailyClassDefinitions20261028().map(c=>c.label));return l&&subjectKey(l.subject)===subjectKey(sub)&&DQSmart.norm(l.className)===DQSmart.norm(cl)},getNeeds(data){if(!['schedule','reserve','staffMovement'].every(allowed))throw Error('يلزم تصريح الجدول والاحتياط وحركة الدوام لهذه العملية.');return movementReserveNeeds20261025(data.movements,data.rows,admins,data.assigned,data.date).filter(n=>n.date===data.date).map(n=>{const r=data.rows.find(r=>DQLanguage.norm(r.name)===DQLanguage.norm(n.absent)),day=new Date(n.date+'T12:00:00Z').getUTCDay(),pi=PERIODS.indexOf(n.period),l=lessonInfo(r?.slots[day*4+pi]||'',data.classes);return {...n,subject:l?.subject||''};});},blocked:(r,n)=>!!window.reserveMovementWarning2026?.(r.name,n.date,n.period),exportSchedule:(list,download)=>window.pdfSchedule2026(list,download),exportExcel:list=>exportRows(list,window.dqScheduleYearFilename20261029('كشف_العقل_الذكي','xlsx'))};
+ window.DQSmartAssistantBridge20261225=bridge;
  const previous=window.applyRole;window.applyRole=function(){const result=previous.apply(this,arguments);install();return result};install();
 })();

@@ -62,7 +62,8 @@
   const classNeeds=new Map();for(const t of tasks)for(const key of t.keys)classNeeds.set(key,(classNeeds.get(key)||0)+1);
   for(const [key,needed]of classNeeds){let available=0;for(let s=0;s<size;s++)if(!occupied.has(s+':'+key))available++;if(needed>available)return fail('نقص في حصص الفصل '+key+': المطلوب '+needed+' والمتاح '+available);}
   let nodes=0,limited=false;const started=Date.now(),maxNodes=input.maxNodes??150000;
-  function search(todo){if(!todo.length)return true;if(++nodes>maxNodes||Date.now()-started>2000){limited=true;return false}
+  function continuous(){for(const r of rules.contiguousTeachers||[]){if(!validTeacher(r))return false;for(let d=0;d<5;d++){const ps=[0,1,2,3].filter(p=>out[r].slots[d*4+p]&&weight({text:out[r].slots[d*4+p]})>0);if(ps.length>1&&ps.at(-1)-ps[0]+1!==ps.length)return false;}}return true;}
+  function search(todo){if(!todo.length)return continuous();if(++nodes>maxNodes||Date.now()-started>2000){limited=true;return false}
    let chosen=0,options=null;
    for(let i=0;i<todo.length;i++){const choices=[];for(const r of (todo[i].teachers||[todo[i].teacher]))for(let s=0;s<size;s++)if((todo[i].requiredSlot===undefined||todo[i].requiredSlot===s)&&fits({...todo[i],teacher:r},s))choices.push({teacher:r,slot:s});if(!choices.length)return false;if(!options||choices.length<options.length){chosen=i;options=choices;if(choices.length===1)break}}
    const t=todo[chosen],remaining=todo.slice(0,chosen).concat(todo.slice(chosen+1));

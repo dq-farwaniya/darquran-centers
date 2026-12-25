@@ -1410,8 +1410,8 @@ function printSchedule2026(){
     window.print();
   }
 }
-async function pdfSchedule2026(selectedRows=rows){
-  const printMode=!window.dqImagePdf20261129;
+async function pdfSchedule2026(selectedRows=rows,downloadPdf=false){
+  const printMode=!(downloadPdf||window.dqImagePdf20261129);
   if(!printMode && (typeof html2canvas==="undefined" || !window.jspdf || !window.jspdf.jsPDF)){
     alert("تعذر تحميل أداة PDF. تأكد من اتصال الإنترنت ثم حاول مرة أخرى."); return;
   }
@@ -1795,7 +1795,8 @@ function updateScheduleTable20261028(table,html){
   window.exportSelectedTeacher=function(){const q=printTeacher.value;if(q==='')return alert('اختر المعلمة');exportRows([rows[Number(q)]],window.dqScheduleYearFilename20261029('جدول_'+rows[Number(q)].name,'xlsx'));};
 
   const oldPdf=window.pdfSchedule2026;
-  window.pdfSchedule2026=async function(){
+  window.pdfSchedule2026=async function(requestedRows,downloadPdf=false){
+    if(Array.isArray(requestedRows)){if(!requestedRows.length)return alert('لا توجد معلمات مطابقة.');return oldPdf(requestedRows,downloadPdf);}
     const q=document.getElementById('exportTeacher')?.value??'';
     let selected;
     if(q!==''){
@@ -4186,7 +4187,7 @@ function open(){if(!canAccess())return;show('leaveLedger2026');showBlockedDrafts
 function searchNorm(value){return norm(value).replace(/[\u064B-\u065F\u0670ـ]/g,'').replace(/ة/g,'ه')}
 function buildMatchingPeople(){const words=searchNorm($('llSearch').value).split(' ').filter(Boolean),job=$('llJob').value;return people().filter(p=>(!job||p.job===job)&&words.every(word=>searchNorm(p.name).includes(word)))}
 function buildFilteredPeople(){const recorded=new Set(filtered().map(r=>r.person));return matchingPeople().filter(p=>recorded.has(p.id)&&(!selected||p.id===selected))}
-function balance(p){const year=$('llBalanceYear').value,pr=state.profiles[p.id+'|'+year]||(state.profiles[p.id]?.date?.startsWith(year)?state.profiles[p.id]:null);if(!pr)return 'لم يُدخل رصيد بداية المتابعة';const cutoff=Math.min(Number(today().replaceAll('-','')),Number((pr.date.slice(0,4)+'-12-31').replaceAll('-',''))).toString();const to=cutoff.slice(0,4)+'-'+cutoff.slice(4,6)+'-'+cutoff.slice(6,8);const rr=records().filter(r=>r.person===p.id&&r.status==='approved');const calc=(field,k,category)=>{if(pr[field]===null||pr[field]===undefined)return 'غير محدد';const used=rr.filter(r=>r.type===k&&(!category||(dates(r.start,r.end).length<=7?'short':'long')===category)).reduce((a,r)=>a+amount(r,pr.date,to),0);return ar((pr[field]-used).toFixed(2).replace(/\.00$/,''))};return `رصيد ${ar(pr.date.slice(0,4))} حتى ${ar(to)} · دورية: ${calc('annual','annual')} يوم · طارئة: ${calc('emergency','emergency')} يوم · مرضية قصيرة: ${calc('short','sick','short')} يوم · مرضية طويلة: ${calc('long','sick','long')} يوم`}
+function balance(p,requestedYear){const year=requestedYear||$('llBalanceYear').value,pr=state.profiles[p.id+'|'+year]||(state.profiles[p.id]?.date?.startsWith(year)?state.profiles[p.id]:null);if(!pr)return 'لم يُدخل رصيد بداية المتابعة';const cutoff=Math.min(Number(today().replaceAll('-','')),Number((pr.date.slice(0,4)+'-12-31').replaceAll('-',''))).toString();const to=cutoff.slice(0,4)+'-'+cutoff.slice(4,6)+'-'+cutoff.slice(6,8);const rr=records().filter(r=>r.person===p.id&&r.status==='approved');const calc=(field,k,category)=>{if(pr[field]===null||pr[field]===undefined)return 'غير محدد';const used=rr.filter(r=>r.type===k&&(!category||(dates(r.start,r.end).length<=7?'short':'long')===category)).reduce((a,r)=>a+amount(r,pr.date,to),0);return ar((pr[field]-used).toFixed(2).replace(/\.00$/,''))};return `رصيد ${ar(pr.date.slice(0,4))} حتى ${ar(to)} · دورية: ${calc('annual','annual')} يوم · طارئة: ${calc('emergency','emergency')} يوم · مرضية قصيرة: ${calc('short','sick','short')} يوم · مرضية طويلة: ${calc('long','sick','long')} يوم`}
 function renderContent(){if(!canAccess()||!$('llSummary'))return;const opts='<option value="">جميع الموظفات</option>'+matchingPeople().map(p=>`<option value="${h(p.id)}">${h(p.name)} — ${p.job}</option>`).join('');if($('llPerson').innerHTML!==opts)$('llPerson').innerHTML=opts;$('llPerson').value=selected;
  const {from,to}=range();if(!date(from)||!date(to)||to<from){$('llWarnings').innerHTML='<p class="ll-warning">اختاري فترة صحيحة: النهاية لا تسبق البداية.</p>';return}
  const pp=filteredPeople(),ids=new Set(pp.map(p=>p.id)),rr=filtered().filter(r=>ids.has(r.person));const total=pp.map(p=>stats(p,rr,from,to));const sum=k=>total.reduce((n,s)=>n+s[k],0);
@@ -4287,7 +4288,7 @@ window.dqLeaveBackup20261106={
  adopt(){state=read();dirty=localStorage.getItem(KEY+':pending')==='yes';changedRecords=new Set(jsonRead(changedKey,[]));changedProfiles=new Set(jsonRead(profileChangedKey,[]));leaveConflicts=[];lastRenderedInput='';render();}
 };
 
-window.leaveLedgerCore2026={dates,amount,stats,merge,get rules(){return activeLeaveTypeRules()},records,people,report,academicCalendar,holidayOverlaps};
+window.leaveLedgerCore2026={assistantBalance(name){if(!canAccess())throw Error('لا تتوفر صلاحية ملخص الإجازات.');if(!ready||dirty)throw Error('افتحي ملخص الإجازات وانتظري تحديثه وتأكيد حفظه أولًا.');const words=searchNorm(name).split(' ').filter(Boolean);if(!words.length)throw Error('اكتبي اسم الموظفة.');const matches=people().filter(p=>words.every(w=>searchNorm(p.name).split(' ').includes(w)));if(matches.length!==1)throw Error(matches.length?'الاسم متشابه؛ اكتبي اسمًا كاملًا يميز الموظفة.':'لم أجد الموظفة بهذا الاسم.');return matches[0].name+' — '+balance(matches[0],today().slice(0,4));},dates,amount,stats,merge,get rules(){return activeLeaveTypeRules()},records,people,report,academicCalendar,holidayOverlaps};
 setup();
 })();
 
@@ -5034,8 +5035,12 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%
 (function(){function install(){let b=document.getElementById('dqRestoreHome20261106');if(!b){b=document.createElement('button');b.id='dqRestoreHome20261106';b.className='action no-print';b.textContent='استعادة نسخة احتياطية';b.onclick=window.dqOpenRestore20261106;document.querySelector('#home .welcome')?.append(b)}b.hidden=role()!=='admin';document.querySelectorAll('[data-restore-admin]').forEach(x=>x.hidden=role()!=='admin');}const prev=window.applyRole;window.applyRole=function(){const r=prev.apply(this,arguments);install();return r};install();})();
 </script>
 
-<script src="smart-engine.js?v=20261225-r7"></script>
-<script src="smart-language.js?v=20261225-r7"></script><script src="smart-planner.js?v=20261225-r7"></script><script src="smart-scheduler.js?v=20261225-r7"></script>
+<script src="smart-engine.js?v=20261225-r8"></script>
+<script src="smart-language.js?v=20261225-r8"></script><script src="smart-planner.js?v=20261225-r8"></script>
+<script src="smart-import-core.js?v=20261225-r8"></script>
+<script src="smart-office-core.js?v=20261225-r8"></script>
+<script src="smart-documents.js?v=20261225-r8"></script>
+<script src="smart-assistant.js?v=20261225-r8"></script><script src="smart-scheduler.js?v=20261225-r8"></script>
 
 <script id="movementScopeGuard20261225">
 (function(){'use strict';
