@@ -18,6 +18,14 @@
  function splitCount(text){const tokens=text.trim().split(/\s+/);for(let n=Math.min(5,tokens.length-1);n>0;n--){const count=number(tokens.slice(-n).join(' '));if(count!==null)return {text:tokens.slice(0,-n).join(' ').replace(/\s+(?:بعدد|عدد|بنصاب)$/,'').trim(),count}}return null}
  function parse(raw,context={}){
   let line=String(raw).normalize('NFKC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[\u064b-\u0652\u0670\u0640]/g,'').trim().replace(/[.!؟?]+$/,'').replace(/^(?:(?:لو سمحت|لو سمحتي|من فضلك|ممكن|رجاء|أبيك|ابيك|أريد|اريد|أبي|ابي|أبغى|ابغى)\s+)+/,'');let m;
+  // Bulk quick add: "أضف معلمات: هناء، سارة، ليلى" — names only, no other fields required.
+  if((m=line.match(new RegExp('^'+add+'\\s+(?:ال)?(?:معلمات|المعلمات|اسماء|الأسماء|الاسماء|أسماء المعلمات|اسماء المعلمات)\\s*(?:هؤلاء|هذي|هذه)?\\s*[:\\-–]?\\s*(.+)$')))){
+   const body=clean(m[1]);
+   if(body&&!/(?:الورقة|الورقه|الكشف|المرفق|هذه|هذي|من الكشوف)/.test(body)){
+    const names=body.split(/[،,\/؛;]|\s+و\s+|\s+ثم\s+/).map(x=>clean(x.replace(/^(?:و|ثم)\s+/,''))).filter(x=>x.length>=2&&!/^\d+$/.test(x));
+    if(names.length)return ['إضافة معلمات',...names];
+   }
+  }
   // Resolve an explicit staff role before the permissive teacher shorthand.
   // The role can precede or follow the name; department words are not role labels.
   if((m=line.match(new RegExp('^'+add+'\\s+(?:(?:لي|لنا|عندي)\\s+)?(.+)$')))){
@@ -33,6 +41,14 @@
      line='أضف '+(kinds.has('admin')?'إدارية':'معلمة')+(identity?' '+identity:'')+tail;
     }
    }
+  }
+  // Free-form contact number: "اكتب رقم الهاتف لفلانة: 55123456" / "رقم جوال فلانة 55123456".
+  if((m=line.match(/^(?:اكتب|اكتبي|حط|حطي|ضيف|أضف|اضف|سجل|سجلي|عدل|عدّل|غير|غيّر|حدث|حدّث)\s+(?:لي\s+|لها\s+)?(?:رقم\s+)?(?:ال)?(?:هاتف|جوال|نقال|موبايل|تلفون|تليفون)\s*(?:الخاص|الجديد|الصحيح)?\s*(?:ل|لـ|للمعلمة|للإدارية|للموظفة|حق|مال)?\s*(.+?)\s*(?:هو|هي|:|يعني|=)?\s*([0-9٠-٩۰-۹]{7,15})\s*$/))){
+   const who=clean(m[1].replace(/^(?:ال)?(?:معلمة|إدارية|ادارية|موظفة)\s+/,'').replace(/\s+(?:هو|هي)$/,''));
+   if(who.length>=2)return ['هاتف',who,clean(m[2])];
+  }
+  if((m=line.match(/^(?:رقم\s+)?(?:ال)?(?:هاتف|جوال|نقال)\s+(?:ال)?(?:معلمة|إدارية|ادارية|موظفة)?\s*(.+?)\s*(?:هو|هي|:|يعني|=)?\s*([0-9٠-٩۰-۹]{7,15})\s*$/))){
+   const who=clean(m[1]);if(who.length>=2&&!/(?:هذه|هذي|الورقة|الكشف|المرفق)/.test(who))return ['هاتف',who,clean(m[2])];
   }
   const contextPerson=context.conversation;
   if((m=line.match(/^(?:خل|خلي|اجعل|خليها|حدد|حددي)\s+(?:نصابها|نصاب المعلمة|نصاب الادارية|نصاب الإدارية)\s+(.+)$/))|| (m=line.match(/^نصابها\s+(.+)$/))){

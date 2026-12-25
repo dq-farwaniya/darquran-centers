@@ -1273,7 +1273,15 @@ function renderPermissions(){
   let users=[];
   try{ users=JSON.parse(localStorage.getItem(USERS_KEY)||"[]"); }catch(e){}
   const roleLabel={view:"مشاهدة فقط",edit:"تعديل وإضافة",admin:"مسؤول كامل"};
-  box.innerHTML='<div class="panel"><b>admin</b> — مسؤول رئيسي</div>'+users.map((p,i)=>`<div class="panel"><b>${esc(p.name)}</b> — ${roleLabel[p.role]||esc(p.role)} <button onclick="editPermission(${i})">تعديل</button> <button class="danger" onclick="deletePermission(${i})">حذف</button></div>`).join("");
+  const serverPanel='<div class="panel"><b>حسابات المركز وصلاحياتها</b><p>منح حساب جديد لموظفة أو تغيير صلاحياتها أو كلمة مرورها يتم في صفحة الحسابات المرتبطة بالخادم، وهي التي تعتمدها بوابة المحافظة.</p><button onclick="openCenterAccounts2026()">إدارة الحسابات والصلاحيات</button></div>';
+  box.innerHTML=serverPanel+'<div class="panel"><b>admin</b> — مسؤول رئيسي</div>'+users.map((p,i)=>`<div class="panel"><b>${esc(p.name)}</b> — ${roleLabel[p.role]||esc(p.role)} <button onclick="editPermission(${i})">تعديل</button> <button class="danger" onclick="deletePermission(${i})">حذف</button></div>`).join("");
+}
+
+function openCenterAccounts2026(){
+  const fromUrl=new URLSearchParams(location.search).get("center");
+  const id=fromUrl||(window.DQ_CENTER&&window.DQ_CENTER.id)||"";
+  if(!id){alert("تعذر تحديد المركز. أعيدي فتح البرنامج من رابط المركز.");return}
+  location.href="index.html?center="+encodeURIComponent(id)+"&permissions=1";
 }
 
 function editPermission(i){
@@ -5036,11 +5044,11 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%
 </script>
 
 <script src="smart-engine.js?v=20261225-r8"></script>
-<script src="smart-language.js?v=20261225-r11"></script><script src="smart-planner.js?v=20261225-r9"></script>
-<script src="smart-import-core.js?v=20261225-r8"></script>
+<script src="smart-language.js?v=20261225-user-r12-9ea46337"></script><script src="smart-planner.js?v=20261225-user-r12-9ea46337"></script>
+<script src="smart-import-core.js?v=20261225-user-r12-9ea46337"></script>
 <script src="smart-office-core.js?v=20261225-r8"></script>
 <script src="smart-documents.js?v=20261225-r8"></script>
-<script src="smart-assistant.js?v=20261225-r9"></script><script src="smart-scheduler.js?v=20261225-r9"></script>
+<script src="smart-assistant.js?v=20261225-user-r12-9ea46337"></script><script src="smart-scheduler.js?v=20261225-r9"></script>
 
 <script id="movementScopeGuard20261225">
 (function(){'use strict';
