@@ -18,6 +18,22 @@
  function splitCount(text){const tokens=text.trim().split(/\s+/);for(let n=Math.min(5,tokens.length-1);n>0;n--){const count=number(tokens.slice(-n).join(' '));if(count!==null)return {text:tokens.slice(0,-n).join(' ').replace(/\s+(?:بعدد|عدد|بنصاب)$/,'').trim(),count}}return null}
  function parse(raw,context={}){
   let line=String(raw).normalize('NFKC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[\u064b-\u0652\u0670\u0640]/g,'').trim().replace(/[.!؟?]+$/,'').replace(/^(?:(?:لو سمحت|لو سمحتي|من فضلك|ممكن|رجاء|أبيك|ابيك|أريد|اريد|أبي|ابي|أبغى|ابغى)\s+)+/,'');let m;
+  // Resolve an explicit staff role before the permissive teacher shorthand.
+  // The role can precede or follow the name; department words are not role labels.
+  if((m=line.match(new RegExp('^'+add+'\\s+(?:(?:لي|لنا|عندي)\\s+)?(.+)$')))){
+   let person=m[1];
+   if(!/^(?:فصل|صف|ماد[ةه])(?:\s|$)/.test(person)){
+    const deptAt=person.search(/\s+(?:و?(?:في\s+|ب\s*)?(?:قسمها|القسم|قسم)|تخصصها|التخصص|تخصص)\s*[:=]?\s+/);
+    let identity=deptAt<0?person:person.slice(0,deptAt),tail=deptAt<0?'':person.slice(deptAt);
+    const role=/(?:^|\s)(?:(?:ك|بصفة)\s*)?(?:ال)?([إأا]داري[ةه]|معلم[ةه])(?=\s|$)/g;
+    const matches=[...identity.matchAll(role)],kinds=new Set(matches.map(x=>/داري/.test(x[1])?'admin':'teacher'));
+    if(kinds.size>1)throw Error('هل تريدين تسجيلها معلمة أم إدارية؟ حددي نوع الموظفة حتى أضعها في الصفحة الصحيحة.');
+    if(matches.length){
+     identity=identity.replace(role,' ').replace(/\s+/g,' ').replace(/^(?:الموظفة|موظفة)\s+/,'').trim();
+     line='أضف '+(kinds.has('admin')?'إدارية':'معلمة')+(identity?' '+identity:'')+tail;
+    }
+   }
+  }
   const contextPerson=context.conversation;
   if((m=line.match(/^(?:خل|خلي|اجعل|خليها|حدد|حددي)\s+(?:نصابها|نصاب المعلمة|نصاب الادارية|نصاب الإدارية)\s+(.+)$/))|| (m=line.match(/^نصابها\s+(.+)$/))){
    if(!contextPerson||contextPerson.kind!=='teachers')throw Error('أي معلمة تقصدين؟ اكتبي اسمها مع النصاب أولًا.');
