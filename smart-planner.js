@@ -12,7 +12,7 @@ function plan(input){
  const nameOf=v=>typeof v==='string'?v:v.name;
  const lookup=(list,name,label)=>{const ids=list.map((v,i)=>(label==='المادة'?canonicalSubject(nameOf(v))===canonicalSubject(clean(name)):norm(nameOf(v))===norm(clean(name)))?i:-1).filter(i=>i>=0);if(ids.length!==1)throw Error(label+' غير موجود أو مكرر: '+name);return ids[0]};
  const teacher=name=>{const exact=rows.map((r,i)=>norm(r.name)===norm(clean(name))?i:-1).filter(i=>i>=0);if(exact.length===1)return exact[0];if(exact.length>1)throw Error('اسم المعلمة مكرر: '+name);const prefix=rows.map((r,i)=>norm(r.name).startsWith(norm(clean(name))+' ')?i:-1).filter(i=>i>=0);if(prefix.length!==1)throw Error('اسم المعلمة غير موجود أو يحتمل أكثر من معلمة: '+name);return prefix[0]};
- const num=v=>{const n=Number(norm(v));if(!Number.isInteger(n)||n<0||n>20)throw Error('العدد يجب أن يكون من صفر إلى ٢٠');return n};
+ const num=v=>{if(!norm(v).trim())throw Error('العدد مطلوب');const n=Number(norm(v));if(!Number.isInteger(n)||n<0||n>20)throw Error('العدد يجب أن يكون من صفر إلى ٢٠');return n};
  const quotaNumber=v=>{const raw=norm(v).trim();if(raw==='حصة')return 1;if(raw==='حصتين')return 2;const text=raw.replace(/(?:\s+(?:في الاسبوع|اسبوعيا))$/,'').replace(/^حصة(?:\s+|$)/,'').replace(/\s+حصص$/,'').trim();if(!text)throw Error('النصاب الأسبوعي مطلوب');return num(Object.hasOwn(quotaWords,text)?quotaWords[text]:text)};
  const departmentTeachers=name=>{const key=departmentKey(clean(name));if(!key)throw Error('اسم القسم مطلوب');const found=rows.map((r,i)=>departmentKey(r.dept)===key?i:-1).filter(i=>i>=0);if(!found.length)throw Error('لا توجد معلمات في القسم: '+name);return found};
  const specialty=(r,s)=>{const names=Array.isArray(r.specialties)?r.specialties:[r.dept||''];return names.some(x=>{const a=canonicalSubject(String(x).replace(/^قسم\s+/,''));const b=canonicalSubject(s);return !!a&&a===b})};
@@ -22,6 +22,14 @@ function plan(input){
   let line=raw.trim();if(!line)continue;
   try{
    let p=line.split('|').map(clean),m;
+   // A spaced dash is an easier alternative for structured commands. Existing pipe
+   // commands win, so legacy lesson text, negative numbers and ISO dates stay intact.
+   if(!line.includes('|')){
+    const dash=line.split(/\s+[-–—]\s+/).map(clean);
+    const operations=new Set(['اضف معلمة','اضافة معلمة','اضف مادة','اضافة مادة','اضف فصل','اضافة فصل','نصاب','نصاب القسم','نصاب قسم','تخصص','احتياج','اختيار','توزيع تلقائي','اعادة توزيع','تعديل حصة','حذف حصة','تثبيت موجود','الغاء تثبيت','وزع','منع','حد يومي','تثبيت']);
+    if(dash.length>1&&operations.has(norm(dash[0])))p=dash;
+    else if((m=line.match(/^((?:أضف|اضف|إضافة|اضافة)\s+معلمة)\s*[-–—]\s*([^-–—\r\n]+?)\s*[-–—]\s*([^-–—\r\n]+?)\s*[-–—]\s*([٠-٩۰-۹0-9]+)\s*$/)))p=[m[1],m[2],m[3],m[4]].map(clean);
+   }
    if(!line.includes('|'))line=line.replace(/^قسم\s+(.+?)\s+نصابه\s+/, 'نصاب قسم $1 ');
    if(!line.includes('|')&&/^وزع حصص /.test(line)&&line.includes('حسب تخصصاتهن')){
     const clauses=line.replace(/[.。]$/,'').split(/[،,]/).map(x=>x.trim().replace(/^و(?=ال|وزع)/,''));
@@ -40,7 +48,7 @@ function plan(input){
     else if((m=line.match(/^وزع حصص\s+(.+?)\s+على المعلمة\s+(.+?)\s+للفصل\s+«([^»]+)»\s+بعدد\s+([٠-٩۰-۹0-9]+)$/)))p=['وزع',m[2],m[1],m[3],m[4]];
     else if((m=line.match(/^أعد توزيع حصص المعلمة\s+«([^»]+)»\s+(?:لغيابها|لانتقالها)$/)))p=['إعادة توزيع',m[1]];
    }
-   const op=norm(p[0]);
+   const op=norm(p[0]).replace(/^اضف (معلمة|مادة|فصل)$/,'اضافة $1');
    if(op==='تفريغ الجدول'&&p.length===1){
     if(rows.some(r=>(r.fixedSlots||[]).some(pin=>r.slots[pin.slot]===pin.text)))throw Error('الجدول يتضمن حصصًا مثبتة؛ ألغِ تثبيتها صراحةً قبل التفريغ');
     rows.forEach(r=>{r.slots=Array(20).fill('')});changes.push('تفريغ حصص الجدول مع الاحتفاظ بجميع المعلمات وبياناتهن');
