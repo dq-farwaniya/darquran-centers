@@ -49,11 +49,11 @@
    const row=matrix[i];if(!Array.isArray(row)||!row.some(v=>String(v??'').trim()))continue;
    const get=field=>map[field]>=0?clean(row[map[field]]):'';const name=get('name'),rawDept=get('dept'),rawPhone=get('phone'),connection=kind==='teachers'?get('connection'):'';
    const issues=[];let dept=rawDept;
-   if(rawDept&&known.length){const canon=v=>normalize(v.replace(/^قسم\s+/,'')).replace(/\s+(?:الكريم|الشريف|النبوية)$/,'').replace(/^ال/,'');const match=known.filter(d=>canon(d)===canon(rawDept));if(match.length===1)dept=match[0];else {dept=clean(rawDept);issues.push('القسم مكتوب كما في المستند ولم يطابق أقسام البرنامج؛ يبقى كما هو ويمكن تعديله لاحقًا.')}}
+   if(rawDept&&known.length){const canon=v=>normalize(v.replace(/^قسم\s+/,'')).replace(/\s+(?:الكريم|الشريف|النبوية)$/,'').replace(/^ال/,'');const match=known.filter(d=>canon(d)===canon(rawDept));if(match.length===1)dept=match[0];}
    if(!nameValid(name))issues.push('الاسم غير واضح أو غير مكتمل، راجعيه.');
    const id=normalize(name),duplicate=existing.has(id)||seen.has(id);if(duplicate)issues.push('اسم مكرر؛ لن يُضاف.');if(id)seen.add(id);
    const p=phone(rawPhone);if(p===null)issues.push('رقم الهاتف يحتاج مراجعة.');
-   const review=!!options.ocr||!nameValid(name)||p===null||issues.some(x=>x.includes('لم يطابق'));
+   const review=!!options.ocr||!nameValid(name)||p===null;
    records.push({sourceRow:i+1,name,dept,connection,phone:p===null?rawPhone:(p||''),duplicate,review,selected:!duplicate&&nameValid(name)&&!review,issues});
   }
   return {records,map,header:detected.row,mappingRequired:false};
