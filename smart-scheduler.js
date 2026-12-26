@@ -94,7 +94,8 @@
   }
   const settingsKey='darquran_schedule_settings_20261029_v1',settings=JSON.parse(localStorage.getItem(settingsKey)||'[]'),demandRecord=settings.find(x=>x.id==='smart-requirements-20261224');
   const classKey=window.dailyClassStorageKey20261028,priorClasses=JSON.parse(localStorage.getItem(classKey)||'[]');
-  const parsed=DQPlanner.plan({commands,rows,admins,subjects,conversation,savedRules:settings.find(x=>x.id==='smart-rules-20261225')?.rules||{},allowScope:scope=>role()==='admin'||hasScope2026(scope),classes:priorClasses,demands:demandRecord?.demands||[],lessonInfo,formatLesson,matchesLesson:(text,subject,className,labels)=>{const info=lessonInfo(text,labels);return !!info&&subjectKey(info.subject)===subjectKey(subject)&&DQSmart.norm(info.className)===DQSmart.norm(className)},isLocked:protectedLesson,lessonWeight:value=>dqTotal20261105({slots:[value]})});if(!parsed.ok){
+  let curriculumPlan=null,curriculum=null;try{curriculum=window.DQCurriculum?.read(settings);curriculumPlan=window.DQCurriculum?.prepare(commands,{rows,subjects,classes:priorClasses,conversation,matches:(t,s,c)=>{const l=lessonInfo(t,priorClasses);return !!l&&window.DQCurriculum.subjectKey(l.subject)===window.DQCurriculum.subjectKey(s)&&DQSmart.norm(l.className)===DQSmart.norm(c)}},curriculum);if(curriculumPlan)commands=curriculumPlan.commands;}catch(e){return error(e.message);}
+  const parsed=DQPlanner.plan({commands,rows,admins,subjects,conversation,curriculumMode:!!curriculumPlan,curriculumCount:(className,subject)=>{try{return window.DQCurriculum?.count(curriculum,className,subject)}catch{return null}},savedRules:settings.find(x=>x.id==='smart-rules-20261225')?.rules||{},allowScope:scope=>role()==='admin'||hasScope2026(scope),classes:priorClasses,demands:demandRecord?.demands||[],lessonInfo,formatLesson,matchesLesson:(text,subject,className,labels)=>{const info=lessonInfo(text,labels);return !!info&&subjectKey(info.subject)===subjectKey(subject)&&DQSmart.norm(info.className)===DQSmart.norm(className)},isLocked:protectedLesson,lessonWeight:value=>dqTotal20261105({slots:[value]})});if(!parsed.ok){
    const message=parsed.errors.join('\n'),first=parsed.errors[0]||'',match=first.match(/^السطر (\d+):/),index=match?Number(match[1])-1:0,line=DQLanguage.splitCommands(commands)[index]||'';
    const bareAdd=/^(?:أضف|اضف|أضيف|اضيف|ضيف|سجل|إضافة|اضافة)\s+(?:ال)?(?:معلم[ةه]|[إا]داري[ةه]|فصل|صف|ماد[ةه])$/.test(line.trim());
    if(parsed.errors.length===1&&parsed.clarification){pending={assignment:true,original:commands,index:parsed.clarification.lineIndex,message:parsed.clarification.message,parts:parsed.clarification.intent,field:parsed.clarification.field};}
@@ -107,6 +108,7 @@
    if(pending){dialog.querySelector('#smartCommands').value='';dialog.querySelector('#smartCommands').placeholder='اكتبي الاسم المقصود هنا، أو اكتبي طلبًا جديدًا.';}
    return error(message);
   }
+  if(curriculumPlan)parsed.notes.push('استُخدمت أنصبة المواد لكل فصل من المرجع؛ النصاب الإجمالي المسجل للمعلمة يبقى حدًا مستقلًا.',...curriculumPlan.notes);
   if(!rearrange&&!parsed.rules.lessons.length&&!parsed.rules.flexLessons.length&&!parsed.changes.length)return error(parsed.notes.length?parsed.notes.join('\n'):'أضيفي طلب توزيع أو تعديل.');
   const before=fingerprint(),localBefore=localStorage.getItem(ROWS_KEY),source=JSON.parse(before),center=window.DQ_CENTER?.id;
   const extraBefore=JSON.stringify([subjects,admins,localStorage.getItem(ADMINS_KEY),localStorage.getItem(SUBJECTS_KEY),localStorage.getItem(classKey),localStorage.getItem(settingsKey)]);

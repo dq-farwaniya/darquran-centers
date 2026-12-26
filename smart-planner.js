@@ -92,6 +92,7 @@ function plan(input){
     const labels=classes.some(c=>norm(c).replace(/\s/g,'')===norm(className).replace(/\s/g,''))?classes:[...classes,className];
     const matches=text=>input.matchesLesson?input.matchesLesson(text,subject,className,labels):norm(text)===norm((input.formatLesson?input.formatLesson(subject,className,labels):subject+' — '+className));
     const existing=r.slots.filter(matches).length;let count=p[4]?num(p[4]):undefined;
+    if(count===undefined&&fixed===undefined&&input.curriculumCount){const weekly=input.curriculumCount(className,subject);if(Number.isInteger(weekly)){const used=rows.reduce((n,t)=>n+t.slots.filter(matches).length,0);if(used>weekly)throw Error('الموجود يتجاوز نصاب المادة لهذا الفصل؛ راجعي الحصص.');count=weekly-used+existing;notes.push('استُخدم نصاب المادة لهذا الفصل من جدول المواد والمراحل.');}}
     if(count===undefined&&fixed!==undefined)count=1;
     if(count===undefined){const demand=demands.find(d=>canonicalSubject(d.subject)===canonicalSubject(subject)&&norm(d.className).replace(/\s/g,'')===norm(className).replace(/\s/g,''));if(demand){const allocated=rows.reduce((n,t)=>n+t.slots.filter(matches).length,0);count=Math.max(0,num(demand.count)-allocated)+existing;notes.push('استُخدم احتياج المادة والفصل المسجل مسبقًا.');}
      else if(existing)ask('count',r.name+' لديها '+existing+' حصة من '+subject+' لهذا الفصل بالفعل. ما الإجمالي المطلوب؟ لن أكرر الحصص الموجودة.');
@@ -164,7 +165,7 @@ function plan(input){
     p[1]=nameOf(subjects[lookup(subjects,p[1],'المادة')]);p[2]=nameOf(classes[lookup(classes,p[2],'الفصل')]);const count=num(p[3]);if(!count)throw Error('عدد الحصص المطلوبة أكبر من صفر');
     const candidates=(selected||rows.map((_,i)=>i)).filter(i=>specialty(rows[i],p[1])&&!redistributeTeachers.includes(i));
     if(!candidates.length)throw Error('لا توجد معلمة مختارة بتخصص '+p[1]);
-    const missing=candidates.filter(i=>!Number.isInteger(rows[i].weeklyQuota));if(missing.length)throw Error('حددي النصاب الأسبوعي قبل التوزيع التلقائي: '+missing.map(i=>rows[i].name).join('، '));
+    const missing=candidates.filter(i=>!Number.isInteger(rows[i].weeklyQuota));if(missing.length&&!input.curriculumMode)throw Error('حددي النصاب الأسبوعي قبل التوزيع التلقائي: '+missing.map(i=>rows[i].name).join('، '));
     rules.flexLessons.push({teachers:candidates,subject:p[1],className:p[2],count});
    }else if(op==='اعادة توزيع'&&p.length===2){const i=teacher(p[1]);if(!redistributeTeachers.includes(i))redistributeTeachers.push(i);changes.push('إعادة توزيع حصص '+p[1]+' مع إبقاء بقية الحصص في أماكنها')}
    else if((op==='تعديل حصة'&&p.length===6)||(op==='حذف حصة'&&p.length===4)){
