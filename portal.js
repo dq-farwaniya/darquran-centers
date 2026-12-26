@@ -20,7 +20,7 @@ function render(){
  $('governorates').innerHTML=state.governorates.map(g=>`<article class="card"><small>محافظة</small><h3>${esc(g.name)}</h3><div class="toolbar">${state.role==='general'?`<button data-gov-accounts="${g.id}">منح صلاحية المحافظة</button><button class="secondary" data-gov-edit="${g.id}">الاسم والشعار</button>${state.centers.some(c=>c.governorate_id===g.id)?`<button data-gov="${g.id}">المراكز والحسابات</button>`:''}`:`<button data-gov="${g.id}">عرض المراكز ←</button>`}</div></article>`).join('')||'<p>لا توجد محافظة مرتبطة بحسابك.</p>';
  $('centers').innerHTML=state.centers.filter(c=>state.role==='center'||c.governorate_id===selectedGov).map(c=>`<article class="card"><small>مركز</small><h3>${esc(c.name)}</h3><p class="muted">${esc(c.footer||'')}</p><div class="toolbar">${state.role==='general'?'':`<button data-open="${c.id}">${state.role==='governor'?'عرض الجدول':'فتح المركز'} ←</button>`}${c.can_manage?`<button class="secondary" data-center-accounts="${c.id}">الحسابات وكلمات المرور</button>`:''}${['general','governor'].includes(state.role)?`<button class="secondary" data-center-edit="${c.id}">بيانات المركز</button>`:''}</div></article>`).join('')||'<p>لا توجد مراكز في هذه المحافظة.</p>';
 }
-$('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await DQMC.rpc('dqmc_login',{p_user:$('username').value.trim(),p_password:$('password').value});sessionStorage.setItem('dqmc:token',r.token);$('password').value='';await load();notice('تم الدخول')})};
+$('loginForm').onsubmit=e=>{e.preventDefault();setPasswordVisible(false);run(async()=>{const r=await DQMC.rpc('dqmc_login',{p_user:$('username').value.trim(),p_password:$('password').value});sessionStorage.setItem('dqmc:token',r.token);$('password').value='';await load();notice('تم الدخول')})};
 $('logout').onclick=()=>run(async()=>{await rpc('dqmc_logout');sessionStorage.removeItem('dqmc:token');location.reload()});
 $('refresh').onclick=()=>run(load);$('back').onclick=()=>{if(state.role!=='general')return;selectedGov=null;render()};
 function editGov(g){editingVersion=g?.version??null;$('governorateId').value=g?.id||'';$('governorateName').value=g?.name||'';governorateLogoValue=g?.administration_logo||'';$('governorateLogo').value='';$('governorateLogoPreview').src=governorateLogoValue;$('governorateLogoPreview').hidden=!governorateLogoValue;$('governorateDialog').showModal()}
@@ -52,3 +52,8 @@ $('accountDialog').addEventListener('close',()=>{$('accountPassword').value=''})
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
 if(DQMC.token())run(async()=>{await load();const centerId=new URLSearchParams(location.search).get('center');if(new URLSearchParams(location.search).get('permissions')==='1'&&centerId){const center=state.centers.find(c=>c.id===centerId);if(center?.can_manage){selectedGov=center.governorate_id;await openAccounts({center,governorate:state.governorates.find(g=>g.id===selectedGov)})}}});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+
+function setPasswordVisible(visible){$('password').type=visible?'text':'password';$('togglePassword').setAttribute('aria-pressed',String(visible));$('togglePassword').setAttribute('aria-label',visible?'إخفاء كلمة المرور':'إظهار كلمة المرور');}
+$('togglePassword').onclick=()=>setPasswordVisible($('password').type==='password');
+window.addEventListener('pagehide',()=>setPasswordVisible(false));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPasswordVisible(false)});

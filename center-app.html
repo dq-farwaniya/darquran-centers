@@ -4330,6 +4330,7 @@ window.newMovementStaff20261018=function(person,kind){
 };
 function saveQuiet(kind){localStorage.setItem(kind==='معلمة'?ROWS_KEY:ADMINS_KEY,JSON.stringify(kind==='معلمة'?rows:admins));}
 function errorText(e){const m=String(e?.message||'');
+ if(/ROSTER_NOT_SAVED/.test(m))return 'جارٍ تأكيد حفظ الموظفة؛ سيكتمل إنشاء رمزها بعد الحفظ السحابي.';
  if(/STAFF_ALREADY_EXISTS/.test(m))return 'الاسم الكامل موجود بالفعل في قاعدة حركة الدوام؛ لم يُنشأ رمز إضافي. راجعي الاسم قبل إعادة الإضافة.';
  if(/SESSION_EXPIRED|LOGIN_REQUIRED/.test(m))return 'يلزم تسجيل الخروج ثم الدخول بحساب مخول لإكمال إنشاء الرمز.';
  if(/PGRST|could not find|does not exist/i.test(m))return 'يلزم تشغيل ملف تفعيل إنشاء الرموز الجديدة في قاعدة البيانات مرة واحدة.';
@@ -4341,6 +4342,7 @@ function errorText(e){const m=String(e?.message||'');
 async function pump(){
  if(running||!window.dqPersistenceReady20261029?.())return;running=true;
  try{
+  await window.forceCloudSync2026?.();
   for(const entry of all()){
    const {person,kind}=entry,meta=person[META];
    if(!meta||meta.state!=='pending'||!can(kind))continue;
