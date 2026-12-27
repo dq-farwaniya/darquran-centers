@@ -116,7 +116,8 @@
   const keys=value=>{const suffix=String(value).split(/\s+—\s+/).pop();const exact=parsed.classes.find(c=>DQSmart.norm(c)===DQSmart.norm(suffix));return exact?[DQSmart.norm(exact).replace(/\s/g,'')]: (window.scheduleClassMatches20261028?.(value,parsed.classes)||[]).filter(c=>c.key!=='courses').map(c=>c.key)};
   const scheduling=rearrange||parsed.rules.lessons.length||parsed.rules.flexLessons.length||parsed.rows.some((r,i)=>JSON.stringify(r.fixedSlots||[])!==JSON.stringify(source[parsed.sourceIndexes[i]]?.fixedSlots||[]))||parsed.rows.some((r,i)=>JSON.stringify(r.slots)!==JSON.stringify(source[parsed.sourceIndexes[i]]?.slots||Array(20).fill('')));
   if(scheduling){const unknown=[];for(const row of parsed.rows)for(const text of row.slots){if(text&&isCountedLesson2026(text)&&!keys(text).length&&(/(?:[0-9٠-٩۰-۹]+)\s*[مت]/.test(text)||!protectedLesson(text)))unknown.push(row.name+': '+text)}if(unknown.length)return error('لا يمكن تأكيد منع التعارض قبل تعريف فصول هذه الحصص. أضيفي الفصول بأسمائها أو رموزها أولًا:\n'+[...new Set(unknown)].slice(0,12).join('\n'));}
-  const options={formatLesson:(subject,className)=>formatLesson(subject,className,parsed.classes),rows:parsed.rows,rules:parsed.rules,rearrange,classKeys:keys,isLocked:protectedLesson,lessonWeight:value=>dqTotal20261105({slots:[value]})};
+  const departmentKey=(teacher,text)=>{if(!isCountedLesson2026(text))return '';const info=lessonInfo(text,parsed.classes);return info?subjectKey(info.subject):'';};
+  const options={departmentKey:curriculumPlan?departmentKey:null,taskDays:curriculumPlan?.departmentDays,formatLesson:(subject,className)=>formatLesson(subject,className,parsed.classes),rows:parsed.rows,rules:parsed.rules,rearrange,classKeys:keys,isLocked:protectedLesson,lessonWeight:value=>dqTotal20261105({slots:[value]})};
   const rulesRequested=/توزيع|وزع|منع|حصص|حصة|تثبيت|متتالية|قواعد|تفريغ|نصاب/.test(commands);const ruleChanged=rulesRequested&&JSON.stringify(parsed.savedRules)!==JSON.stringify(settings.find(x=>x.id==='smart-rules-20261225')?.rules||{blocks:[],limits:[],contiguous:[]});const quotaChanged=parsed.rows.some((r,i)=>parsed.sourceIndexes[i]!==null&&r.weeklyQuota!==source[parsed.sourceIndexes[i]]?.weeklyQuota);const needsSolve=!!(scheduling||quotaChanged||ruleChanged);
   try{const result=needsSolve?DQSmart.solve(options):{ok:true,rows:JSON.parse(JSON.stringify(parsed.rows))};
    if(!result.ok)return error(result.message);
@@ -136,6 +137,8 @@
   }catch(e){error('تعذر إعداد المعاينة: '+e.message)}
  }
  function validateProposalRows(p,candidate){
+  if(p.options.departmentKey){const check=DQDepartment.check(candidate,JSON.parse(p.before),p.options.departmentKey);if(!check.ok)return check;}
+
   for(let i=0;i<p.parsed.rows.length;i++)for(const pin of p.parsed.rows[i].fixedSlots||[])if(p.parsed.rows[i].slots[pin.slot]===pin.text&&candidate[i].slots[pin.slot]!==pin.text)return {ok:false,message:'لا يمكن تغيير حصة مثبتة للمعلمة '+p.parsed.rows[i].name+'.'};
   for(const lesson of p.parsed.rules.lessons.filter(l=>l.fixed!==undefined))if(candidate[lesson.teacher].slots[lesson.fixed]!==p.options.formatLesson(lesson.subject,lesson.className))return {ok:false,message:'لا يمكن تغيير حصة طلبتِ تثبيتها.'};
   for(const row of candidate)for(const t of row.slots)if(t&&isCountedLesson2026(t)&&!protectedLesson(t)&&!p.options.classKeys(t).length)return {ok:false,message:'تعذر تحديد فصل الحصة «'+t+'». راجعي النص قبل الاعتماد.'};
@@ -154,6 +157,7 @@
   const p=preview;if(p.edits&&!editProposal())return;
   for(let i=0;i<p.parsed.rows.length;i++)for(const pin of p.parsed.rows[i].fixedSlots||[])if(p.parsed.rows[i].slots[pin.slot]===pin.text&&p.result.rows[i].slots[pin.slot]!==pin.text)return error('التعديل المقترح غيّر حصة مثبتة. أعيدي المعاينة.');
   for(const lesson of p.parsed.rules.lessons.filter(l=>l.fixed!==undefined))if(p.result.rows[lesson.teacher].slots[lesson.fixed]!==p.options.formatLesson(lesson.subject,lesson.className))return error('التعديل المقترح غيّر حصة طلبتِ تثبيتها.');
+  if(p.options.departmentKey){const deptCheck=DQDepartment.check(p.result.rows,JSON.parse(p.before),p.options.departmentKey);if(!deptCheck.ok)return error(deptCheck.message);}
   const validation=p.needsSolve?DQSmart.solve({...p.options,rows:p.result.rows,rearrange:false,rules:{blocks:p.parsed.rules.blocks,limits:p.parsed.rules.limits,contiguousTeachers:p.parsed.rules.contiguousTeachers}}):{ok:true};if(!validation.ok)return error(validation.message);
 
   const next=p.result.rows.map(r=>{const t=String(r.total??'').trim();return {...r,total:t&&!/^\d+$/.test(DQSmart.norm(t))?r.total:String(dqTotal20261105(r))}});
