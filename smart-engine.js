@@ -50,12 +50,18 @@
    if(l.fixed!==undefined&&(!Number.isInteger(l.fixed)||l.fixed<0||l.fixed>=size||l.count!==1))return fail('موعد النقل غير صالح');
    for(let n=0;n<l.count;n++)tasks.push({teachers:[...new Set(l.teachers)],text,keys,requiredSlot:l.fixed});
   }
+  // Automatic allocation keeps every material/class bundle with one teacher.
+  // Explicit named assignments and manual preview edits may intentionally split it.
+  const bundle=t=>input.keepClassTeacher?(input.assignmentKey?.(t.text)||norm(t.text)):'';
+  const priorOwners=new Map(),autoOwners=new Map();
+  if(input.keepClassTeacher)for(const t of fixed){const k=bundle(t);if(!k)continue;const owners=priorOwners.get(k)||new Set();owners.add(t.teacher);priorOwners.set(k,owners);}
+  const owns=t=>{if(!t.teachers||!input.keepClassTeacher)return true;const k=bundle(t),prior=priorOwners.get(k),owner=autoOwners.get(k);return (!prior||prior.size!==1||prior.has(t.teacher))&&(!owner||owner.teacher===t.teacher);};
   const quota=r=>Number.isInteger(source[r].weeklyQuota)?source[r].weeklyQuota:Infinity;
   const weight=t=>input.lessonWeight?input.lessonWeight(t.text):1;
   const used=source.map(()=>0);
   if(tasks.length+fixed.length>source.length*size)return fail('عدد الحصص يتجاوز سعة الجدول');
-  const fits=(t,s,keep=false)=>!out[t.teacher].slots[s]&&(keep||!input.taskDays||t.requiredSlot!==undefined||input.taskDays.includes(s>>2))&&(keep||!group(t)||!(departmentUsed.get(group(t)+':'+s)>0))&&!blocked.has(t.teacher+':'+s)&&(weight(t)===0||loads[t.teacher][Math.floor(s/4)]<(limits.get(t.teacher)||4))&&used[t.teacher]+weight(t)<=quota(t.teacher)&&t.keys.every(k=>!occupied.has(s+':'+k));
-  function place(t,s,put){const g=group(t),delta=put?1:-1;if(g)for(const [map,k]of [[departmentUsed,g+':'+s],[departmentDay,g+':'+(s>>2)],[departmentPeriod,g+':'+(s%4)]])map.set(k,(map.get(k)||0)+delta);out[t.teacher].slots[s]=put?t.text:'';loads[t.teacher][Math.floor(s/4)]+=weight(t)>0?(put?1:-1):0;used[t.teacher]+=put?weight(t):-weight(t);for(const k of t.keys)if(put)occupied.set(s+':'+k,true);else occupied.delete(s+':'+k)}
+  const fits=(t,s,keep=false)=>(keep||owns(t))&&!out[t.teacher].slots[s]&&(keep||!input.taskDays||t.requiredSlot!==undefined||input.taskDays.includes(s>>2))&&(keep||!group(t)||!(departmentUsed.get(group(t)+':'+s)>0))&&!blocked.has(t.teacher+':'+s)&&(weight(t)===0||loads[t.teacher][Math.floor(s/4)]<(limits.get(t.teacher)||4))&&used[t.teacher]+weight(t)<=quota(t.teacher)&&t.keys.every(k=>!occupied.has(s+':'+k));
+  function place(t,s,put){if(t.teachers&&input.keepClassTeacher){const k=bundle(t),owner=autoOwners.get(k)||{teacher:t.teacher,count:0};owner.count+=put?1:-1;if(owner.count)autoOwners.set(k,owner);else autoOwners.delete(k);}const g=group(t),delta=put?1:-1;if(g)for(const [map,k]of [[departmentUsed,g+':'+s],[departmentDay,g+':'+(s>>2)],[departmentPeriod,g+':'+(s%4)]])map.set(k,(map.get(k)||0)+delta);out[t.teacher].slots[s]=put?t.text:'';loads[t.teacher][Math.floor(s/4)]+=weight(t)>0?(put?1:-1):0;used[t.teacher]+=put?weight(t):-weight(t);for(const k of t.keys)if(put)occupied.set(s+':'+k,true);else occupied.delete(s+':'+k)}
   for(const t of fixed){if(used[t.teacher]+weight(t)>quota(t.teacher))return fail('نقص في النصاب المتاح للمعلمة: '+source[t.teacher].name+'؛ الحصص الحالية تتجاوز النصاب المحدد '+quota(t.teacher));if(!fits(t,t.fixed,true))return fail('تعارض في حصة مثبتة أو مع شرط منع/حد يومي: '+source[t.teacher].name+' — '+t.text);place(t,t.fixed,true)}
   // Necessary capacity checks explain shortages without spending the search budget on an impossible request.
   const quotaGroups=new Map();
@@ -74,7 +80,7 @@
    options.sort((a,b)=>{const x=score(a),y=score(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0});
    for(const choice of options){const assigned={...t,teacher:choice.teacher};place(assigned,choice.slot,true);if(search(remaining))return true;place(assigned,choice.slot,false);if(limited)return false}return false;
   }
-  if(!search(tasks))return fail(limited?'انتهت مهلة البحث؛ لم تُعتمد نتيجة. قللي الشروط أو الحصص ثم أعيدي المحاولة.':'لا يوجد توزيع يحقق جميع الشروط. راجعي النصاب المتبقي والتخصص وأيام المنع والحصص المثبتة والحد اليومي. لم يُحفظ توزيع جزئي.');
+  if(!search(tasks))return fail(limited?'انتهت مهلة البحث؛ لم تُعتمد نتيجة. قللي الشروط أو الحصص ثم أعيدي المحاولة.':(input.keepClassTeacher?'لا يوجد توزيع يحافظ على جميع حصص المادة للفصل لدى معلمة واحدة ويحقق الشروط. ':'لا يوجد توزيع يحقق جميع الشروط. ')+'راجعي النصاب المتبقي والتخصص وأيام المنع والحصص المثبتة والحد اليومي. لم يُحفظ توزيع جزئي.');
   const changes=[];out.forEach((r,ri)=>r.slots.forEach((v,si)=>{if(v!==source[ri].slots[si])changes.push({teacher:ri,slot:si,before:source[ri].slots[si],after:v})}));
   return {ok:true,rows:out,changes,nodes};
  }
