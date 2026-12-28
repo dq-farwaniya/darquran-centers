@@ -1,10 +1,11 @@
 /* Arabic command planning: stages changes only; never writes storage or calls a service. */
 (function(root){'use strict';
 const engine=typeof module==='object'?require('./smart-engine.js'):root.DQSmart;
+const Department=typeof module==='object'?require('./smart-department.js'):root.DQDepartment;
 const language=typeof module==='object'?require('./smart-language.js'):root.DQLanguage;
 const norm=engine.norm,copy=v=>JSON.parse(JSON.stringify(v));
 const canonicalSubject=s=>norm(s).replace(/\s+(الكريم|الشريف|النبوية)$/,'').replace(/^ال/,'');
-const departmentKey=s=>canonicalSubject(String(s??'').replace(/^قسم\s+/,''));
+const departmentKey=s=>Department.departmentKey(s);
 const quotaWords={'صفر':0,'واحد':1,'واحدة':1,'اثنين':2,'اثنتين':2,'اثنان':2,'اثنتان':2,'ثلاث':3,'ثلاثة':3,'اربع':4,'اربعة':4,'خمس':5,'خمسة':5,'ست':6,'ستة':6,'سبع':7,'سبعة':7,'ثمان':8,'ثمانية':8,'تسع':9,'تسعة':9,'عشر':10,'عشرة':10};
 const clean=s=>String(s??'').trim().replace(/^[«"“]|[»"”]$/g,'').trim();
 function plan(input){
@@ -33,7 +34,7 @@ function plan(input){
  const num=v=>{if(!norm(v).trim())throw Error('العدد مطلوب');const n=Number(norm(v));if(!Number.isInteger(n)||n<0||n>20)throw Error('العدد يجب أن يكون من صفر إلى ٢٠');return n};
  const quotaNumber=v=>{const raw=norm(v).trim();if(raw==='حصة')return 1;if(raw==='حصتين')return 2;const text=raw.replace(/(?:\s+(?:في الاسبوع|اسبوعيا))$/,'').replace(/^حصة(?:\s+|$)/,'').replace(/\s+حصص$/,'').trim();if(!text)throw Error('النصاب الأسبوعي مطلوب');return num(Object.hasOwn(quotaWords,text)?quotaWords[text]:text)};
  const departmentTeachers=name=>{const key=departmentKey(clean(name));if(!key)throw Error('اسم القسم مطلوب');const found=rows.map((r,i)=>departmentKey(r.dept)===key?i:-1).filter(i=>i>=0);if(!found.length)throw Error('لا توجد معلمات في القسم: '+name);return found};
- const specialty=(r,s)=>{const names=Array.isArray(r.specialties)?r.specialties:[r.dept||''];return names.some(x=>{const a=canonicalSubject(String(x).replace(/^قسم\s+/,''));const b=canonicalSubject(s);return !!a&&a===b})};
+ const specialty=(r,s)=>Department.teacherCanTeach(r,s);
  const choose=selector=>{selector=clean(selector);if(/^(الجميع|جميع المعلمات|بقية المعلمات)$/.test(selector))return rows.map((_,i)=>i);if(selector.startsWith('قسم ')){return departmentTeachers(selector.slice(4))}return selector.split(/[،,]/).map(x=>teacher(x.replace(/^المعلمة\s+/,'')))};
  const add=(list,value,label)=>{value=clean(value);if(label==='فصل'&&/(?:للمعلم[ةه]|الحص[ةه]\s|يوم\s+(?:الأحد|الاحد|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس))/.test(value))throw Error('هذا طلب إسناد حصة، وليس اسم فصل فقط. اكتبي مثلًا: أضف فصل 5م2 للمعلمة سارة.');if(!value||value.length>160||/[|\r\n]/.test(value))throw Error(label+' غير صالح');if(list.some(v=>label==='مادة'?canonicalSubject(nameOf(v))===canonicalSubject(value):norm(nameOf(v))===norm(value)))throw Error(label+' موجود بالفعل: '+value);list.push(value);changes.push('إضافة '+label+': '+value)};
  for(const [lineIndex,raw]of language.splitCommands(input.commands).entries()){
@@ -220,3 +221,4 @@ function plan(input){
 }
 const api={plan};if(typeof module==='object'&&module.exports)module.exports=api;else root.DQPlanner=api;
 })(typeof window==='object'?window:globalThis);
+
