@@ -32,9 +32,32 @@
   const clause=new RegExp('(?:علي\\s+)?(?:ايام\\s+الاسبوع\\s*(?:علي\\s+)?)?(?:(?:يومي|يوم|ايام)\\s+)?'+names+'(?:\\s*(?:و|،|,)\\s*(?:يوم\\s+)?'+names+')*','g');
   text=text.replace(clause,' ').replace(/\s+/g,' ').trim();return {command:text,days:[...new Set(found)].sort((a,b)=>a-b)};
  }
+
+ // Exclusions belong to this request only. Resolve against registered entities before planning.
+ const exclusionKey=v=>norm(v).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c<='٩'?1632:1776))).replace(/(\d)\s*([متدق])\s*(\d)/g,'$1$2$3');
+ function extractExclusions(command){const text=String(command||''),re=/(?:^|\s)(?:ما\s*عدا|باستثناء|عدا)(?=\s|$)/g,m=re.exec(text);return m?{command:text.slice(0,m.index).trim(),tail:text.slice(re.lastIndex).replace(/(?:^|\s)(?:و\s*)?(?:ما\s*عدا|باستثناء|عدا)(?=\s)/g,'،').trim()}:{command:text,tail:''};}
+ function resolveExclusions(tail,rows,classes,trackOf){const teachers=new Set(),excludedClasses=new Set();if(!tail)return {teachers:[],classes:[],notes:[]};
+  function resolve(raw,split=true){let value=exclusionKey(raw).replace(/^[\s،,؛;]+|[\s،,؛;.]+$/g,'');if(!value)throw Error('حددي الاسم أو الفصل المطلوب استثناؤه.');
+   let kind=null;if(/^(?:المعلمه|معلمه|الاستاذه|استاذه)\s+/.test(value)){kind='teacher';value=value.replace(/^(?:المعلمه|معلمه|الاستاذه|استاذه)\s+/,'');}else if(/^(?:الفصل|فصل|الصف|صف)\s+/.test(value)){kind='class';value=value.replace(/^(?:الفصل|فصل|الصف|صف)\s+/,'');}
+   const ck=exclusionKey(spokenClasses(value)).replace(/\s/g,''),exactClasses=classes.filter(c=>exclusionKey(c).replace(/\s/g,'')===ck);
+   const exactTeachers=rows.map((r,i)=>exclusionKey(r.name)===value?i:-1).filter(i=>i>=0);
+   const words=value.split(' '),partial=rows.map((r,i)=>words.every(w=>exclusionKey(r.name).split(' ').includes(w))?i:-1).filter(i=>i>=0),tm=exactTeachers.length?exactTeachers:partial;
+   if(kind!=='teacher'&&exactClasses.length===1&&!(kind!=='class'&&tm.length)){excludedClasses.add(exactClasses[0]);return;}
+   if(kind!=='class'&&tm.length===1&&(kind==='teacher'||!exactClasses.length)){teachers.add(tm[0]);return;}
+   if(kind!=='teacher'&&/^(?:(?:كل|جميع)\s+)?(?:(?:ال)?(?:دورات|دوره|ختمات|ختمه)|دوره الختمات)$/.test(value)){const track=/ختم/.test(value)?'ختمات':'دورات';classes.filter(c=>exclusionKey(trackOf(c))===exclusionKey(track)).forEach(c=>excludedClasses.add(c));return;}
+   if(!tm.length&&!exactClasses.length&&/^و\S/.test(value)){resolve(value.slice(1),split);return;}
+   if(split){const chunks=value.split(/\s+و\s*|[،,؛;]+/).filter(Boolean);if(chunks.length>1){chunks.forEach(x=>resolve(x,false));return;}}
+   if(tm.length>1&&kind!=='class')throw Error('اسم المستثناة متشابه: '+raw+'؛ اكتبي اسمًا يميزها: '+tm.map(i=>rows[i].name).join('، '));
+   if(tm.length&&exactClasses.length)throw Error('هل تقصدين المعلمة أم الفصل في الاستثناء «'+raw+'»؟ اكتبي معلمة أو فصل قبل الاسم.');
+   throw Error('لم أجد الاسم أو الفصل المطلوب استثناؤه: '+raw+'؛ راجعي الاسم المسجل.');
+  }
+  if(!tail.trim())throw Error('حددي المستثنين قبل التوزيع.');
+  tail.split(/[،,؛;]+/).forEach(x=>resolve(x));
+  const ti=[...teachers],cl=[...excludedClasses],notes=[];if(ti.length)notes.push('المعلمات المستثنيات من هذا التوزيع: '+ti.map(i=>rows[i].name).join('، '));if(cl.length)notes.push('الفصول والبرامج المستثناة من هذا التوزيع: '+cl.join('، '));return {teachers:ti,classes:cl,notes};
+ }
  function check(rows,before,key,periods=['الأولى','الثانية','الثالثة','الرابعة']){const baseline=new Map(),next=new Map();const add=(map,list)=>list.forEach((r,i)=>(r.slots||[]).forEach((text,slot)=>{const k=key(i,text,r);if(!k)return;const id=k+'|'+slot;map.set(id,[...(map.get(id)||[]),{name:r.name,text,dept:r.dept,slot,identity:String(r.staffId||r.id||r.name)+'|'+text}])}));add(baseline,before||[]);add(next,rows);
   for(const [id,items]of next){const old=baseline.get(id)||[];for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(old.some(x=>x.identity===a.identity)&&old.some(x=>x.identity===b.identity))continue;return {ok:false,message:'تعارض توقيت القسم: '+a.name+' «'+a.text+'» مع '+b.name+' «'+b.text+'» في '+days[a.slot>>2]+'، الحصة '+periods[a.slot%4]+'. اختاري موعدًا آخر حتى تتمكن الموجهة من المتابعة.'};}}return {ok:true};
  }
- const api={families,subjectKey,family,departmentKey,belongs,teacherCanTeach,mentionedDepartment,parseRequest,spokenClasses,check,days};if(typeof module==='object')module.exports=api;else root.DQDepartment=api;
+ const api={extractExclusions,resolveExclusions,families,subjectKey,family,departmentKey,belongs,teacherCanTeach,mentionedDepartment,parseRequest,spokenClasses,check,days};if(typeof module==='object')module.exports=api;else root.DQDepartment=api;
 })(typeof globalThis==='object'?globalThis:this);
 

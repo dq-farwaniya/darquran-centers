@@ -10,6 +10,7 @@ const quotaWords={'صفر':0,'واحد':1,'واحدة':1,'اثنين':2,'اثن�
 const clean=s=>String(s??'').trim().replace(/^[«"“]|[»"”]$/g,'').trim();
 function plan(input){
  const rows=copy(input.rows),sourceIndexes=input.rows.map((_,i)=>i),admins=copy(input.admins||[]),adminSourceIndexes=(input.admins||[]).map((_,i)=>i),subjects=copy(input.subjects||[]),classes=copy(input.classes||[]),errors=[],notes=[],rules={lessons:[],blocks:[],limits:[],flexLessons:[]},redistributeTeachers=[],demands=copy(input.demands||[]),preferences=new Map();let bulkRequested=false;
+ const eligible=i=>!(input.excludedTeachers||[]).includes(sourceIndexes[i]);
  let selected=null;const changes=[];let conversation=input.conversation?copy(input.conversation):null,clarification=null,reviewRequired=false,revealClass=null;
  const remembered=input.savedRules||{};rules.contiguousTeachers=[];
  function rememberedIndex(rule){const list=rows.map((r,i)=>({r,i})).filter(x=>rule.staffId?String(x.r.staffId||x.r.id)===String(rule.staffId):language.norm(x.r.name)===language.norm(rule.name));return list.length===1?list[0].i:null;}
@@ -164,7 +165,7 @@ function plan(input){
    else if(op==='اختيار'&&p.length===2)selected=choose(p[1]);
    else if(op==='توزيع تلقائي'&&p.length===4){
     p[1]=nameOf(subjects[lookup(subjects,p[1],'المادة')]);p[2]=nameOf(classes[lookup(classes,p[2],'الفصل')]);const count=num(p[3]);if(!count)throw Error('عدد الحصص المطلوبة أكبر من صفر');
-    const candidates=(selected||rows.map((_,i)=>i)).filter(i=>specialty(rows[i],p[1])&&!redistributeTeachers.includes(i));
+    const candidates=(selected||rows.map((_,i)=>i)).filter(i=>eligible(i)&&specialty(rows[i],p[1])&&!redistributeTeachers.includes(i));
     if(!candidates.length)throw Error('لا توجد معلمة مختارة بتخصص '+p[1]);
     const missing=candidates.filter(i=>!Number.isInteger(rows[i].weeklyQuota));if(missing.length&&!input.curriculumMode)throw Error('حددي النصاب الأسبوعي قبل التوزيع التلقائي: '+missing.map(i=>rows[i].name).join('، '));
     rules.flexLessons.push({teachers:candidates,subject:p[1],className:p[2],count});
@@ -196,7 +197,7 @@ function plan(input){
    if(existing+explicit>required)throw Error('طلبات الإضافة تتجاوز الاحتياج: '+demand.subject+' — '+demand.className);
    const count=required-existing-explicit;if(!count)continue;
    const assigned=preferences.get(canonicalSubject(demand.subject));
-   const candidates=(selected||rows.map((_,i)=>i)).filter(i=>!redistributeTeachers.includes(i)&&(assigned===undefined?specialty(rows[i],demand.subject):i===assigned));
+   const candidates=(selected||rows.map((_,i)=>i)).filter(i=>eligible(i)&&!redistributeTeachers.includes(i)&&(assigned===undefined?specialty(rows[i],demand.subject):i===assigned));
    if(!candidates.length)throw Error('لا توجد معلمة مختارة مناسبة لاحتياج '+demand.subject);
    if(candidates.some(i=>!Number.isInteger(rows[i].weeklyQuota)))throw Error('حددي النصاب الأسبوعي لمعلمـات '+demand.subject);
    rules.flexLessons.push({teachers:candidates,subject:demand.subject,className:demand.className,count});
@@ -208,7 +209,7 @@ function plan(input){
   const text=rows[i].slots[slot];if(!text)continue;
   if(input.isLocked?.(text)||(rows[i].fixedSlots||[]).some(p=>p.slot===slot&&p.text===text)){errors.push('لا يمكن نقل حصة مثبتة أو حصة تناوب: '+rows[i].name);continue}
   const decoded=input.lessonInfo?.(text,classes),parts=decoded?[decoded.subject,decoded.className]:text.split(/\s+—\s+/);if(parts.length!==2){errors.push('حددي مادة وفصل الحصة قبل نقلها: '+text);continue}
-  const candidates=(selected||rows.map((_,i)=>i)).filter(j=>!redistributeTeachers.includes(j)&&specialty(rows[j],parts[0]));
+  const candidates=(selected||rows.map((_,i)=>i)).filter(j=>eligible(j)&&!redistributeTeachers.includes(j)&&specialty(rows[j],parts[0]));
   if(!candidates.length){errors.push('نقص معلمات بتخصص '+parts[0]+' لاستقبال حصص '+rows[i].name);continue}
   if(candidates.some(j=>!Number.isInteger(rows[j].weeklyQuota))){errors.push('حددي نصاب المعلمات البديلات لتخصص '+parts[0]);continue}
   transfers.push({teachers:candidates,subject:parts[0],className:parts[1],count:1,fixed:slot});rows[i].slots[slot]='';

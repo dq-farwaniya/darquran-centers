@@ -36,7 +36,7 @@
   for(const b of rules.blocks||[]){if(!validTeacher(b.teacher)||!Array.isArray(b.days)||!Array.isArray(b.periods))return fail('منع غير صالح');for(const d of b.days)for(const p of b.periods){if(!Number.isInteger(d)||d<0||d>4||!Number.isInteger(p)||p<0||p>3)return fail('منع خارج أيام أو حصص الجدول');blocked.add(b.teacher+':'+(d*4+p))}}
   for(const l of rules.limits||[]){if(!validTeacher(l.teacher)||!Number.isInteger(l.max)||l.max<1||l.max>4)return fail('حد يومي غير صالح');limits.set(l.teacher,Math.min(limits.get(l.teacher)||4,l.max))}
   for(let r=0;r<source.length;r++)for(let s=0;s<size;s++){const text=source[r].slots[s];if(!text)continue;const keys=classes(text),task={teacher:r,text,keys,original:s};
-   if(input.rearrange&&keys.length&&!input.isLocked?.(text)&&!source[r].fixedSlots?.some(p=>p.slot===s&&p.text===text))tasks.push(task);else fixed.push({...task,fixed:s});
+   if(input.rearrange&&keys.length&&!input.isLocked?.(text,r,s)&&!source[r].fixedSlots?.some(p=>p.slot===s&&p.text===text))tasks.push(task);else fixed.push({...task,fixed:s});
   }
   for(const l of rules.lessons||[]){if(!validTeacher(l.teacher)||!l.subject?.trim()||!l.className?.trim()||!Number.isInteger(l.count)||l.count<1||l.count>20)return fail('بيانات توزيع غير صالحة');
    const text=input.formatLesson?input.formatLesson(l.subject.trim(),l.className.trim()):l.subject.trim()+' — '+l.className.trim(),keys=classes(text);
