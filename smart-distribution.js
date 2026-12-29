@@ -6,10 +6,13 @@
  const copy=x=>JSON.parse(JSON.stringify(x)),EXTRA='smartExtraQuota20261229';
  const key=x=>C.norm(x).replace(/\s/g,'');
  function prepare(request,input,record){
+  if(input.allowScope&&!input.allowScope('schedule'))throw Error('توزيع الحصص يحتاج صلاحية الجدول الدراسي.');
   const parsed=P.plan({...input,commands:''});if(!parsed.ok)throw Error(parsed.errors.join('\n'));
   const clean=(s,label)=>{s=String(s||'').trim();if(!s||s.length>100||/[<>|\r\n]/.test(s))throw Error('راجعي '+label+'.');return s;};
   const mode=request.mode==='extra'?'extra':'reference',type=request.type||'academic';if(!['academic','دورات','ختمات'].includes(type))throw Error('اختاري نوع التوزيع.');
-  const indices=request.selection==='department'?parsed.rows.map((r,i)=>D.departmentKey(r.dept)===D.departmentKey(request.department)?i:-1).filter(i=>i>=0):[...new Set(request.teachers||[])];
+  const identify=r=>String(r.staffId||r.id||r.name||'');
+  const chosen=request.teacherKeys?request.teacherKeys.map(k=>{const matches=parsed.rows.map((r,i)=>identify(r)===String(k)?i:-1).filter(i=>i>=0);if(matches.length!==1)throw Error('تغيرت بيانات إحدى المعلمات؛ أعيدي اختيار الأسماء.');return matches[0];}):request.teachers||[];
+  const indices=request.selection==='department'?parsed.rows.map((r,i)=>D.departmentKey(r.dept)===D.departmentKey(request.department)?i:-1).filter(i=>i>=0):[...new Set(chosen)];
   if(!indices.length||indices.some(i=>!Number.isInteger(i)||!parsed.rows[i]))throw Error('اختاري معلمة أو أكثر، أو القسم كاملًا.');
   let selected=[...new Set(request.classes||[])];if(!selected.length)throw Error('اختاري فصلًا أو أكثر.');if(selected.some(c=>!parsed.classes.some(x=>key(x)===key(c))))throw Error('أحد الفصول المختارة تغير؛ أعيدي الاختيار.');
   let subject=String(request.subject||'').trim(),nextRecord=copy(record),programChanged=false,notes=[];
