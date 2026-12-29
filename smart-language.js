@@ -30,6 +30,9 @@
   // The role can precede or follow the name; department words are not role labels.
   if((m=line.match(new RegExp('^'+add+'\\s+(?:(?:لي|لنا|عندي)\\s+)?(.+)$')))){
    let person=m[1];
+   // A trailing staff role is still an explicit role: name + department + administrative/teacher.
+   const trailingRole=/\s+((?:ال)?[إأا]داري[ةه]|(?:ال)?معلم[ةه])$/.exec(person);
+   if(trailingRole&&!/(?:الشؤون|شؤون|الشئون|شئون)\s+(?:ال)?[إأا]داري[ةه]$/.test(person))person=trailingRole[1]+' '+person.slice(0,trailingRole.index).trim();
    if(!/^(?:فصل|صف|ماد[ةه])(?:\s|$)/.test(person)){
     const deptAt=person.search(/\s+(?:و?(?:في\s+|ب\s*)?(?:قسمها|القسم|قسم)|تخصصها|التخصص|تخصص)\s*[:=]?\s+/);
     let identity=deptAt<0?person:person.slice(0,deptAt),tail=deptAt<0?'':person.slice(deptAt);

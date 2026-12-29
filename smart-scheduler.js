@@ -136,7 +136,7 @@
     const rosterDiff=(before,after,label)=>{const key=x=>String(x.staffId||x.id||x.name),out=[];for(const r of after)if(!before.some(x=>key(x)===key(r)))out.push({action:'إضافة',kind:label,name:r.name,dept:r.dept||'غير محدد'});for(const r of before)if(!after.some(x=>key(x)===key(r)))out.push({action:'حذف',kind:label,name:r.name,dept:r.dept||'غير محدد'});return out;};
     const entities=[...rosterDiff(source,parsed.rows,'معلمة'),...rosterDiff(admins,parsed.admins,'إدارية')];
     dialog.querySelector('#smartResult').innerHTML=entities.length?'<p>راجعي الاسم والقسم والوجهة، ثم اضغطي اعتماد المقترح.</p><table><thead><tr><th>العملية</th><th>النوع</th><th>الاسم</th><th>القسم</th><th>الوجهة</th></tr></thead><tbody>'+entities.map(r=>'<tr><td>'+escape(r.action)+'</td><td>'+escape(r.kind)+'</td><td>'+escape(r.name)+'</td><td>'+escape(r.dept)+'</td><td>'+escape(r.kind==='إدارية'?'صفحة الإداريات':'قائمة المعلمات')+'</td></tr>').join('')+'</tbody></table>':'';
-    preview.requiresConfirmation=true;
+    preview.requiresConfirmation=preview.requiresConfirmation||entities.length>1||entities.some(r=>r.action==='حذف');
     error('راجعي المقترح، ثم اضغطي اعتماد المقترح لحفظ البيانات.');
    }
    const summary=document.createElement('p');summary.textContent=parsed.changes.concat(parsed.notes).join(' · ');dialog.querySelector('#smartResult').prepend(summary);
