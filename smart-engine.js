@@ -56,7 +56,7 @@
   const priorOwners=new Map(),autoOwners=new Map();
   if(input.keepClassTeacher)for(const t of fixed){const k=bundle(t);if(!k)continue;const owners=priorOwners.get(k)||new Set();owners.add(t.teacher);priorOwners.set(k,owners);}
   const owns=t=>{if(!t.teachers||!input.keepClassTeacher)return true;const k=bundle(t),prior=priorOwners.get(k),owner=autoOwners.get(k);return (!prior||prior.size!==1||prior.has(t.teacher))&&(!owner||owner.teacher===t.teacher);};
-  const quota=r=>Number.isInteger(source[r].weeklyQuota)?source[r].weeklyQuota:Infinity;
+  const quota=r=>Number.isInteger(source[r].weeklyQuota)?source[r].weeklyQuota+(Number.isInteger(source[r].smartExtraQuota20261229)&&source[r].smartExtraQuota20261229>=0?source[r].smartExtraQuota20261229:0):Infinity;
   const weight=t=>input.lessonWeight?input.lessonWeight(t.text):1;
   const used=source.map(()=>0);
   if(tasks.length+fixed.length>source.length*size)return fail('عدد الحصص يتجاوز سعة الجدول');
@@ -86,3 +86,4 @@
  }
  const api={norm,parse,solve};if(typeof module==='object'&&module.exports)module.exports=api;else root.DQSmart=api;
 })(typeof window==='object'?window:globalThis);
+

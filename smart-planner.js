@@ -9,9 +9,11 @@ const departmentKey=s=>Department.departmentKey(s);
 const quotaWords={'صفر':0,'واحد':1,'واحدة':1,'اثنين':2,'اثنتين':2,'اثنان':2,'اثنتان':2,'ثلاث':3,'ثلاثة':3,'اربع':4,'اربعة':4,'خمس':5,'خمسة':5,'ست':6,'ستة':6,'سبع':7,'سبعة':7,'ثمان':8,'ثمانية':8,'تسع':9,'تسعة':9,'عشر':10,'عشرة':10};
 const clean=s=>String(s??'').trim().replace(/^[«"“]|[»"”]$/g,'').trim();
 function plan(input){
+ let bulk=null;try{bulk=Department.bulkRequest(input.commands,input.rows,input.admins||[]);}catch(e){return {ok:false,errors:[e.message]};}if(bulk)input={...input,commands:bulk.commands};
  const rows=copy(input.rows),sourceIndexes=input.rows.map((_,i)=>i),admins=copy(input.admins||[]),adminSourceIndexes=(input.admins||[]).map((_,i)=>i),subjects=copy(input.subjects||[]),classes=copy(input.classes||[]),errors=[],notes=[],rules={lessons:[],blocks:[],limits:[],flexLessons:[]},redistributeTeachers=[],demands=copy(input.demands||[]),preferences=new Map();let bulkRequested=false;
  const eligible=i=>!(input.excludedTeachers||[]).includes(sourceIndexes[i]);
- let selected=null;const changes=[];let conversation=input.conversation?copy(input.conversation):null,clarification=null,reviewRequired=false,revealClass=null;
+ let selected=null;const changes=[];let conversation=input.conversation?copy(input.conversation):null,clarification=null,reviewRequired=!!bulk,revealClass=null;
+ if(bulk)notes.push(bulk.summary);
  const remembered=input.savedRules||{};rules.contiguousTeachers=[];
  function rememberedIndex(rule){const list=rows.map((r,i)=>({r,i})).filter(x=>rule.staffId?String(x.r.staffId||x.r.id)===String(rule.staffId):language.norm(x.r.name)===language.norm(rule.name));return list.length===1?list[0].i:null;}
  for(const item of remembered.blocks||[]){const i=rememberedIndex(item);if(i!==null)rules.blocks.push({teacher:i,days:copy(item.days),periods:copy(item.periods)});}
@@ -222,4 +224,5 @@ function plan(input){
 }
 const api={plan};if(typeof module==='object'&&module.exports)module.exports=api;else root.DQPlanner=api;
 })(typeof window==='object'?window:globalThis);
+
 

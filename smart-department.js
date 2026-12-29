@@ -55,9 +55,27 @@
   tail.split(/[،,؛;]+/).forEach(x=>resolve(x));
   const ti=[...teachers],cl=[...excludedClasses],notes=[];if(ti.length)notes.push('المعلمات المستثنيات من هذا التوزيع: '+ti.map(i=>rows[i].name).join('، '));if(cl.length)notes.push('الفصول والبرامج المستثناة من هذا التوزيع: '+cl.join('، '));return {teachers:ti,classes:cl,notes};
  }
+
+ function bulkRequest(command,rows,admins=[]){
+  const text=exclusionKey(command);if(/[|\r\n]/.test(String(command)))return null;
+  const m=/^(?:احذف|احذفي|حذف|امسح|امسحي|شيل|شيلي|فرغ|افرغ|تفريغ)\s+(?:لي\s+)?(.+)$/.exec(text);if(!m)return null;let target=m[1];
+  if(/^(?:الجدول|جدول الحصص|حصص الجدول)(?:\s+(?:كله|كاملا|كامل|بالكامل|كامل من الحصص))?$/.test(target))return {commands:'تفريغ الجدول',summary:'تفريغ الحصص فقط، مع إبقاء المعلمات والإداريات والمواد والفصول.'};
+  const admin=/اداريات/.test(target),teacher=/معلمات/.test(target),department=/(?:^|\s)(?:ال)?قسم\s+(.+)$/.exec(target);
+  if(!admin&&!teacher&&!department){if(/^(?:(?:كل|جميع)\s+)?(?:ال)?اسما(?:ء)?(?:\s+(?:كلها|كامله|بالكامل))?$/.test(target))throw Error('هل تريدين حذف أسماء المعلمات أم الإداريات؟ حددي النوع قبل الحذف.');return null;}
+  if(admin&&teacher)throw Error('حددي حذف المعلمات أو الإداريات في طلب مستقل لكل نوع.');
+  const list=admin?admins:rows,op=admin?'حذف ادارية':'حذف معلمة';let ids=[];
+  if(department){const name=department[1].replace(/\s+(?:كله|كامل|بالكامل|كلهن)$/,'').trim();ids=list.map((r,i)=>(admin?exclusionKey(r.dept)===exclusionKey(name):departmentKey(r.dept)===departmentKey(name))?i:-1).filter(i=>i>=0);if(!ids.length)throw Error('لا توجد أسماء مسجلة في القسم المطلوب: '+name);}
+  else{
+   target=target.replace(/^(?:(?:كل|جميع)\s+)?(?:اسما(?:ء)?\s+)?(?:ال)?(?:معلمات|اداريات)(?:\s+)?/,'').replace(/^(?:كلها|كلهن|كامل|كامله|بالكامل|جميعا)$/,'').trim();
+   if(!target)ids=list.map((_,i)=>i);else ids=resolveExclusions(target,list,[],()=>null).teachers;
+  }
+  if(!ids.length)throw Error('لا توجد أسماء مطابقة للحذف.');
+  return {commands:ids.map(i=>op+' | '+list[i].name).join('\n'),summary:'سيُحذف '+ids.length+' من '+(admin?'الإداريات':'المعلمات')+': '+ids.map(i=>list[i].name).join('، ')};
+ }
  function check(rows,before,key,periods=['الأولى','الثانية','الثالثة','الرابعة']){const baseline=new Map(),next=new Map();const add=(map,list)=>list.forEach((r,i)=>(r.slots||[]).forEach((text,slot)=>{const k=key(i,text,r);if(!k)return;const id=k+'|'+slot;map.set(id,[...(map.get(id)||[]),{name:r.name,text,dept:r.dept,slot,identity:String(r.staffId||r.id||r.name)+'|'+text}])}));add(baseline,before||[]);add(next,rows);
   for(const [id,items]of next){const old=baseline.get(id)||[];for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(old.some(x=>x.identity===a.identity)&&old.some(x=>x.identity===b.identity))continue;return {ok:false,message:'تعارض توقيت القسم: '+a.name+' «'+a.text+'» مع '+b.name+' «'+b.text+'» في '+days[a.slot>>2]+'، الحصة '+periods[a.slot%4]+'. اختاري موعدًا آخر حتى تتمكن الموجهة من المتابعة.'};}}return {ok:true};
  }
- const api={extractExclusions,resolveExclusions,families,subjectKey,family,departmentKey,belongs,teacherCanTeach,mentionedDepartment,parseRequest,spokenClasses,check,days};if(typeof module==='object')module.exports=api;else root.DQDepartment=api;
+ const api={bulkRequest,extractExclusions,resolveExclusions,families,subjectKey,family,departmentKey,belongs,teacherCanTeach,mentionedDepartment,parseRequest,spokenClasses,check,days};if(typeof module==='object')module.exports=api;else root.DQDepartment=api;
 })(typeof globalThis==='object'?globalThis:this);
+
 
