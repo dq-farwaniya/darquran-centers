@@ -4287,7 +4287,31 @@ window.dqLeaveBackup20261106={
  adopt(){state=read();dirty=localStorage.getItem(KEY+':pending')==='yes';changedRecords=new Set(jsonRead(changedKey,[]));changedProfiles=new Set(jsonRead(profileChangedKey,[]));leaveConflicts=[];lastRenderedInput='';render();}
 };
 
-window.leaveLedgerCore2026={assistantBalance(name){if(!canAccess())throw Error('لا تتوفر صلاحية ملخص الإجازات.');if(!ready||dirty)throw Error('افتحي ملخص الإجازات وانتظري تحديثه وتأكيد حفظه أولًا.');const words=searchNorm(name).split(' ').filter(Boolean);if(!words.length)throw Error('اكتبي اسم الموظفة.');const matches=people().filter(p=>words.every(w=>searchNorm(p.name).split(' ').includes(w)));if(matches.length!==1)throw Error(matches.length?'الاسم متشابه؛ اكتبي اسمًا كاملًا يميز الموظفة.':'لم أجد الموظفة بهذا الاسم.');return matches[0].name+' — '+balance(matches[0],today().slice(0,4));},dates,amount,stats,merge,get rules(){return activeLeaveTypeRules()},records,people,report,academicCalendar,holidayOverlaps};
+async function assistantPrepareLeave(request){
+ if(!canManage())throw Error('لا تتوفر صلاحية تعديل ملخص الإجازات.');
+ await sync();if(!ready||dirty||!ownsLeaveStorage())throw Error('انتظري تأكيد حفظ ملخص الإجازات ثم أعيدي الطلب.');
+ const words=searchNorm(request.name).split(' ').filter(Boolean);const pp=people().filter(p=>(!request.job||p.job===request.job)&&words.every(w=>searchNorm(p.name).split(' ').includes(w)));
+ if(pp.length!==1)throw Error(pp.length?'الاسم متشابه؛ اكتبي الاسم الكامل وحددي معلمة أو إدارية.':'لم أجد الموظفة في النوع المحدد. راجعي الاسم المسجل.');
+ const definitions=allLeaveTypes().filter(t=>!t.deleted),alias={مرضيه:'sick',طارئه:'emergency',دوريه:'annual',سنويه:'annual'},q=searchNorm(request.type),tt=definitions.filter(t=>t.id===alias[q]||searchNorm(t.name)===q||searchNorm(t.name.replace(/^إجازة\s+/,''))===q);
+ if(tt.length!==1)throw Error('حددي نوع الإجازة، مثل مرضية أو طارئة أو دورية.');
+ const t=type(tt[0].id);if(!['days','mission'].includes(t?.[3]))throw Error('هذا النوع يحتاج بيانات إضافية؛ سجليه من نموذج ملخص الإجازات.');
+ if(!date(request.start)||!date(request.end)||request.end<request.start)throw Error('راجعي تاريخ البداية والنهاية مع السنة.');
+ if(!dates(request.start,request.end,'calendar').length)throw Error('الفترة لا تحتوي أيام دوام محسوبة؛ راجعي العطل والتواريخ.');
+ const overlap=records().find(r=>r.person===pp[0].id&&r.status==='approved'&&!r.openEnd&&!r.invalidEnd&&((r.type===t[0]&&inRange(r,request.start,request.end))||(type(r.type)?.[3]==='days'&&t[3]==='days'&&dates(r.start,r.end,r.mode).some(d=>dates(request.start,request.end).includes(d)))));if(overlap)throw Error('يوجد سجل إجازة معتمد متداخل لهذه الموظفة؛ لم نضف سجلًا مكررًا.');
+ const p=pp[0],guard=leaveJSON([records(),people(),allLeaveTypes()]),identity=window.DQ_CENTER?.id,record={name:p.name,job:p.job,type:tt[0].name,start:request.start,end:request.end};
+ return {record,commit(){
+  if(!canManage()||!ready||dirty||identity!==window.DQ_CENTER?.id||guard!==leaveJSON([records(),people(),allLeaveTypes()]))throw Error('تغيرت بيانات الإجازات أو الحساب؛ أعيدي المعاينة.');
+  const before=new Set(Object.keys(state.records));form(null);chooseEntryPerson(p.id);$('llEType').value=t[0];$('llEStart').value=request.start;$('llEEnd').value=request.end;$('llEOpenEnd').checked=false;$('llEMode').value='calendar';$('llEStatus').value='approved';$('llENote').value='أُضيفت من العقل الذكي بعد مراجعة المستخدم';updateForm();
+  save({preventDefault(){}});const added=Object.values(state.records).find(r=>!before.has(r.id)&&r.person===p.id&&r.start===request.start&&r.end===request.end&&r.type===t[0]);if(!added)throw Error('لم تُحفظ الإجازة؛ راجعي التنبيه ونموذج الإجازة.');
+  return {id:added.id,after:leaveJSON(added)};
+ }};
+}
+function assistantUndoLeave(receipt){
+ if(!canManage()||!ready||!ownsLeaveStorage())throw Error('لا تتوفر صلاحية أو جاهزية التراجع.');
+ const r=state.records[receipt.id];if(!r||r.deleted||leaveJSON(r)!==receipt.after)throw Error('تغير سجل الإجازة بعد الإضافة؛ لم نحذف أي تعديل جديد.');
+ state.records[r.id]={...r,deleted:true,updated:new Date().toISOString()};put();render();
+}
+window.leaveLedgerCore2026={assistantPrepareLeave,assistantUndoLeave,assistantBalance(name){if(!canAccess())throw Error('لا تتوفر صلاحية ملخص الإجازات.');if(!ready||dirty)throw Error('افتحي ملخص الإجازات وانتظري تحديثه وتأكيد حفظه أولًا.');const words=searchNorm(name).split(' ').filter(Boolean);if(!words.length)throw Error('اكتبي اسم الموظفة.');const matches=people().filter(p=>words.every(w=>searchNorm(p.name).split(' ').includes(w)));if(matches.length!==1)throw Error(matches.length?'الاسم متشابه؛ اكتبي اسمًا كاملًا يميز الموظفة.':'لم أجد الموظفة بهذا الاسم.');return matches[0].name+' — '+balance(matches[0],today().slice(0,4));},dates,amount,stats,merge,get rules(){return activeLeaveTypeRules()},records,people,report,academicCalendar,holidayOverlaps};
 setup();
 })();
 

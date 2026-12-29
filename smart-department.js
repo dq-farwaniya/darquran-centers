@@ -60,11 +60,12 @@
   const text=exclusionKey(command);if(/[|\r\n]/.test(String(command)))return null;
   const m=/^(?:احذف|احذفي|حذف|امسح|امسحي|شيل|شيلي|فرغ|افرغ|تفريغ)\s+(?:لي\s+)?(.+)$/.exec(text);if(!m)return null;let target=m[1];
   if(/^(?:الجدول|جدول الحصص|حصص الجدول)(?:\s+(?:كله|كاملا|كامل|بالكامل|كامل من الحصص))?$/.test(target))return {commands:'تفريغ الجدول',summary:'تفريغ الحصص فقط، مع إبقاء المعلمات والإداريات والمواد والفصول.'};
+  target=target.replace(/\s+(?:بالكامل|كامل|كامله|كله|كلها|كلهن|جميعا)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
   const admin=/اداريات/.test(target),teacher=/معلمات/.test(target),department=/(?:^|\s)(?:ال)?قسم\s+(.+)$/.exec(target);
   if(!admin&&!teacher&&!department){if(/^(?:(?:كل|جميع)\s+)?(?:ال)?اسما(?:ء)?(?:\s+(?:كلها|كامله|بالكامل))?$/.test(target))throw Error('هل تريدين حذف أسماء المعلمات أم الإداريات؟ حددي النوع قبل الحذف.');return null;}
   if(admin&&teacher)throw Error('حددي حذف المعلمات أو الإداريات في طلب مستقل لكل نوع.');
   const list=admin?admins:rows,op=admin?'حذف ادارية':'حذف معلمة';let ids=[];
-  if(department){const name=department[1].replace(/\s+(?:كله|كامل|بالكامل|كلهن)$/,'').trim();ids=list.map((r,i)=>(admin?exclusionKey(r.dept)===exclusionKey(name):departmentKey(r.dept)===departmentKey(name))?i:-1).filter(i=>i>=0);if(!ids.length)throw Error('لا توجد أسماء مسجلة في القسم المطلوب: '+name);}
+  if(department){const name=department[1].replace(/(?:^|\s)(?:(?:كل|جميع)\s+)?(?:ال)?(?:معلمات|اداريات)(?=\s|$)/g,' ').replace(/\s+(?:كله|كامل|بالكامل|كلهن)$/,'').trim();ids=list.map((r,i)=>(admin?exclusionKey(r.dept)===exclusionKey(name):departmentKey(r.dept)===departmentKey(name))?i:-1).filter(i=>i>=0);if(!ids.length)throw Error('لا توجد أسماء مسجلة في القسم المطلوب: '+name);}
   else{
    target=target.replace(/^(?:(?:كل|جميع)\s+)?(?:اسما(?:ء)?\s+)?(?:ال)?(?:معلمات|اداريات)(?:\s+)?/,'').replace(/^(?:كلها|كلهن|كامل|كامله|بالكامل|جميعا)$/,'').trim();
    if(!target)ids=list.map((_,i)=>i);else ids=resolveExclusions(target,list,[],()=>null).teachers;

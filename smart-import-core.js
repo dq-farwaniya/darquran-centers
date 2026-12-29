@@ -2,7 +2,7 @@
 (function(root){'use strict';
  const normalize=v=>String(v??'').normalize('NFKC').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[\u064B-\u065F\u0670ـ]/g,'').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
  const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').trim().slice(0,200);
- const aliases={name:['الاسم','اسم الموظفة','اسم الموظف','الاسم الثلاثي','الاسم الرباعي','اسم المعلمة','اسم المعلمه','اسم الإدارية','الاسم الكامل','أسماء المعلمات','اسماء المعلمات','اسم','name','full name'],dept:['القسم','التخصص','قسم','الإدارة','الادارة','الشعبة','department','specialty'],phone:['الهاتف','رقم الهاتف','رقم التليفون','رقم التلفون','الجوال','رقم الجوال','النقال','رقم النقال','رقم التواصل','الهاتف المحمول','هاتف محمول','الموبايل','phone','mobile'],connection:['نوع التعيين','نوع التعيين أو التكليف','نوع التعيين او التكليف','نوع التكليف','نوع الارتباط','التعيين','التكليف','الحالة الوظيفية','الارتباط','connection','employment']};
+ const aliases={name:['الاسم','اسم الموظفة','اسم الموظف','الاسم الثلاثي','الاسم الرباعي','اسم المعلمة','اسم المعلمه','اسم الإدارية','الاسم الكامل','أسماء المعلمات','اسماء المعلمات','اسم','name','full name'],dept:['القسم','التخصص','قسم','الإدارة','الادارة','الشعبة','department','specialty'],phone:['الهاتف','رقم الهاتف','رقم التليفون','رقم التلفون','الجوال','رقم الجوال','النقال','رقم النقال','رقم التواصل','الهاتف المحمول','هاتف محمول','الموبايل','phone','mobile'],connection:['نوع الارتباط','الارتباط الوظيفي','نوع التعيين','نوع التعيين أو التكليف','نوع التعيين او التكليف','نوع التكليف','نوع الارتباط','التعيين','التكليف','الحالة الوظيفية','الارتباط','connection','employment']};
  const key=v=>normalize(v).toLowerCase().replace(/[:：]/g,'');
  const headers=Object.fromEntries(Object.entries(aliases).map(([k,v])=>[k,v.map(key)]));
  const strip=v=>key(v).replace(/^ال/,'');
@@ -48,8 +48,8 @@
   for(let i=start;i<matrix.length;i++){
    const row=matrix[i];if(!Array.isArray(row)||!row.some(v=>String(v??'').trim()))continue;
    const get=field=>map[field]>=0?clean(row[map[field]]):'';const name=get('name'),rawDept=get('dept'),rawPhone=get('phone'),connection=kind==='teachers'?get('connection'):'';
-   const issues=[];let dept=rawDept;
-   if(rawDept&&known.length){const canon=v=>normalize(v.replace(/^قسم\s+/,'')).replace(/\s+(?:الكريم|الشريف|النبوية)$/,'').replace(/^ال/,'');const match=known.filter(d=>canon(d)===canon(rawDept));if(match.length===1)dept=match[0];}
+   const issues=[];if(options.ocr)issues.push('قراءة آلية من صورة؛ راجعي الاسم والقسم والتعيين قبل الاختيار.');let dept=rawDept;
+   if(rawDept&&known.length){const canon=v=>normalize(v.replace(/^قسم\s+/,'')).replace(/\s+(?:الكريم|الشريف|النبوية)$/,'').replace(/^ال/,'').replace(/\s/g,'');const match=known.filter(d=>canon(d)===canon(rawDept));if(match.length===1)dept=match[0];}
    if(!nameValid(name))issues.push('الاسم غير واضح أو غير مكتمل، راجعيه.');
    const id=normalize(name),duplicate=existing.has(id)||seen.has(id);if(duplicate)issues.push('اسم مكرر؛ لن يُضاف.');if(id)seen.add(id);
    const p=phone(rawPhone);if(p===null)issues.push('رقم الهاتف يحتاج مراجعة.');
