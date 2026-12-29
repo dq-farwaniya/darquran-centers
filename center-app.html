@@ -216,6 +216,20 @@ table.simple th,.grid .meta,#scheduleGrid thead tr:nth-child(3) th.period{backgr
 </style>
 <style id="movementStyle2026">#staffMovement2026 .movement-panel{background:white;border:1px solid #c5cbd5;border-radius:12px;padding:18px;max-width:1050px}#staffMovement2026 .movement-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}#staffMovement2026 label{display:flex;flex-direction:column;font-weight:bold}#staffMovement2026 textarea{padding:10px;min-height:75px;border:1px solid #aaa;border-radius:6px}#staffMovement2026 .movement-alert{background:#fff3cd;padding:10px;border-radius:8px;margin:12px 0}#staffMovement2026 table{width:100%;border-collapse:collapse;margin-top:12px}#staffMovement2026 td,#staffMovement2026 th{border:1px solid #ccc;padding:9px;text-align:right}#staffMovement2026 th{background:#c5cbd5}</style>
 
+<script id="scheduleAlternationDisplay20261229">
+// Display-only abbreviation. Saved markers, staff IDs and full names stay unchanged.
+function scheduleAlternationDisplay20261229(value,roster=rows){
+ const original=String(value??''),match=/^\s*بالتناوب\s+مع\s+(?:(?:الأستاذة|الاستاذة|أستاذة|استاذة|أ\.|ا\.)\s*)?(.+?)\s*$/.exec(original);
+ if(!match)return original;
+ const normalize=text=>String(text||'').normalize('NFKC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\u064b-\u065f\u0670ـ]/g,'').trim().replace(/\s+/g,' ');
+ const full=match[1].trim(),key=normalize(full),names=roster.map(r=>String(typeof r==='string'?r:r.name||'').trim()).filter(Boolean),matches=names.filter(name=>normalize(name)===key);
+ if(matches.length!==1)return original;
+ const words=matches[0].split(/\s+/),others=names.filter(name=>normalize(name)!==key).map(normalize);let count=Math.min(2,words.length);
+ while(count<words.length){const prefix=normalize(words.slice(0,count).join(' '));if(!others.some(name=>name===prefix||name.startsWith(prefix+' ')))break;count++;}
+ return 'بالتناوب مع أ. '+words.slice(0,count).join(' ');
+}
+
+</script>
 <script id="exportColors20261023">
 function scheduleExportColors20261023(records){
  const source=document.getElementById('scheduleGrid');
@@ -1438,7 +1452,7 @@ async function pdfSchedule2026(selectedRows=rows,downloadPdf=false){
   host.style.cssText='position:fixed;left:-20000px;top:0;width:1580px;background:#fff;z-index:-1;';
   document.body.appendChild(host);
   function lessonPdfHtml(value){
-    const text=toArabicDigits2026(value);
+    const text=toArabicDigits2026(scheduleAlternationDisplay20261229(value));
     const match=text.match(/^\s*بالتناوب\s+مع(?=\s|$)\s*/);
     if(!match)return safe(text);
     const teacher=text.slice(match[0].length);
@@ -1781,7 +1795,7 @@ function updateScheduleTable20261028(table,html){
     h+='<th class="no-print" colspan="3"><input class="filter-input" data-filter-key="className" style="width:96%" value="'+esc(FILTERS.className)+'" placeholder="فرز الفصل بالاسم أو الرمز" oninput="setScheduleFilter2026(\'className\',this.value)"></th>';
     DAYS.forEach((d,i)=>PERIODS.forEach(p=>h+=`<th class="period ${DAY_CLASSES[i]}">${p}</th>`));
     h+='<th class="no-print"><button onclick="clearFilters2026()">مسح الفرز</button></th></tr></thead><tbody>';
-    let visibleNo=0; rows.forEach((r,ri)=>{ if(!matches(r))return; visibleNo++; h+=`<tr><td>${toArabicDigits2026(visibleNo)}</td><td class="edit name" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(r.name))}</td><td class="edit" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(r.dept))}</td><td class="edit" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(r.connection))}</td>`; const slots=Array.isArray(r.slots)?r.slots:Array(20).fill(''); const wantedClass=normalizeClass2026(FILTERS.className); for(let si=0;si<20;si++){const raw=slots[si]||'',v=(!wantedClass||lessonClasses2026(raw).includes(wantedClass))?raw:'',di=Math.floor(si/4),draggable=canEdit()&&v?'true':'false';h+=`<td class="slot ${DAY_CLASSES[di]}" draggable="${draggable}" data-r="${ri}" data-s="${si}" onclick="editSlot(${ri},${si})" ondragstart="dragStart(event,${ri},${si})" ondragover="dragOver(event)" ondragleave="event.currentTarget.classList.remove('over')" ondrop="dropSlot(event,${ri},${si})" ondragend="dragEnd(event)">${esc(toArabicDigits2026(v))}</td>`;} h+=`<td class="edit" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(dqTotal20261105(r)))}</td><td class="no-print edit-control"><button onclick="openTeacherModal(${ri})">✏️ تعديل</button> <button class="danger" onclick="removeTeacher(${ri})">حذف</button></td></tr>`;});
+    let visibleNo=0; rows.forEach((r,ri)=>{ if(!matches(r))return; visibleNo++; h+=`<tr><td>${toArabicDigits2026(visibleNo)}</td><td class="edit name" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(r.name))}</td><td class="edit" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(r.dept))}</td><td class="edit" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(r.connection))}</td>`; const slots=Array.isArray(r.slots)?r.slots:Array(20).fill(''); const wantedClass=normalizeClass2026(FILTERS.className); for(let si=0;si<20;si++){const raw=slots[si]||'',v=(!wantedClass||lessonClasses2026(raw).includes(wantedClass))?raw:'',di=Math.floor(si/4),draggable=canEdit()&&v?'true':'false';h+=`<td class="slot ${DAY_CLASSES[di]}" draggable="${draggable}" data-r="${ri}" data-s="${si}" onclick="editSlot(${ri},${si})" ondragstart="dragStart(event,${ri},${si})" ondragover="dragOver(event)" ondragleave="event.currentTarget.classList.remove('over')" ondrop="dropSlot(event,${ri},${si})" ondragend="dragEnd(event)">${esc(toArabicDigits2026(scheduleAlternationDisplay20261229(v)))}</td>`;} h+=`<td class="edit" onclick="openTeacherModal(${ri})">${esc(toArabicDigits2026(dqTotal20261105(r)))}</td><td class="no-print edit-control"><button onclick="openTeacherModal(${ri})">✏️ تعديل</button> <button class="danger" onclick="removeTeacher(${ri})">حذف</button></td></tr>`;});
     updateScheduleTable20261028(scheduleGrid,h);
     document.querySelectorAll('.edit-control').forEach(el=>el.style.display=canEdit()?'':'none');
   };
